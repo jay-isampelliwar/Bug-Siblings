@@ -1,0 +1,22 @@
+# The container sees only this project folder. It does not see your home folder,
+# SSH keys, browser data or the Docker socket.
+name: night-shift
+services:
+  dev:
+    build: ./docker
+    init: true
+    cap_drop: [ALL]
+    security_opt:
+      - no-new-privileges:true
+      # Lets Tirion use its own inner sandbox, which hides .env and can block internet.
+      - seccomp=unconfined
+    mem_limit: 6g
+    pids_limit: 1024
+    env_file:
+      - path: .env
+        required: false
+    volumes:
+      - .:/work
+      - tirion-home:/home/dev/.tirion
+volumes:
+  tirion-home:
