@@ -40,14 +40,6 @@ interface ChatResponse {
   readonly usage?: { readonly cost?: number };
 }
 
-/** Puts a text inside a named tag, so the model can tell the parts from each other. */
-export function section(
-  name: string,
-  text: string,
-): string {
-  return `<${name}>\n${text}\n</${name}>`;
-}
-
 /** Returns the most that one question can cost. */
 export function highestCostUsd(
   model: Model,

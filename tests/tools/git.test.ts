@@ -14,7 +14,7 @@ import {
   filesOfCommit,
   linesChangedBy,
   startCleanBranch,
-} from "../src/tools/git.ts";
+} from "../../src/tools/git.ts";
 
 let repo: string;
 let base: string;

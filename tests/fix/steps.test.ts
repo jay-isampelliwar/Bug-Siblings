@@ -4,19 +4,13 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { InMemoryOmegaDurableTaskJournalStore } from "@future-agi/omega-core";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { patchFileFixer, type Fixer, type FixRequest } from "../src/fixer.ts";
-import { targetSettings } from "../src/index.ts";
-import { createLogger } from "../src/log.ts";
-import { runPipeline, type PipelineResult } from "../src/pipeline.ts";
-import { createSteps, fixBranch, stopReason } from "../src/steps.ts";
-import { checkoutClean, commitAll, commitId } from "../src/tools/git.ts";
-
-const PASSES = "exit 0";
-const SHOWS_BUG = `cat > "$report" <<'XML'\n<failure message="Failed: DID NOT RAISE">x</failure>\nXML\nexit 1`;
-const BROKEN = "echo 'no such file'; exit 4";
-const PASSES_WHEN_FIXED = `grep -q limit pypdf/filters.py && exit 0\n${SHOWS_BUG}`;
-const GOOD_PATCH = "--- a/pypdf/filters.py\n+++ b/pypdf/filters.py\n@@ -1 +1 @@\n-old\n+limit\n";
-const BAD_PATCH = GOOD_PATCH.replace("+limit", "+other");
+import { patchFileFixer } from "../../src/fix/fixer.ts";
+import { createSteps } from "../../src/fix/steps.ts";
+import type { Fixer } from "../../src/fix/types.ts";
+import { runPipeline, type PipelineResult } from "../../src/pipeline/run.ts";
+import { checkoutClean, commitAll, commitId } from "../../src/tools/git.ts";
+import { createLogger } from "../../src/utils/log.ts";
+import { BAD_PATCH, BROKEN, fixerWith, GOOD_PATCH, PASSES, PASSES_WHEN_FIXED, SHOWS_BUG } from "../helpers/fix.ts";
 
 let dir: string;
 let repo: string;
@@ -51,21 +45,6 @@ function fakePython(
   chmodSync(path, 0o755);
 
   return path;
-}
-
-/** Creates a fixer that gives one ready patch in each try, and keeps the requests it got. */
-function fixerWith(...patches: readonly string[]): Fixer & { readonly requests: FixRequest[] } {
-  const requests: FixRequest[] = [];
-
-  return {
-    maxTries: patches.length,
-    requests,
-    makeFix: async (request) => {
-      requests.push(request);
-
-      return { patch: patches[request.earlierTries.length] ?? "", problem: "", model: "fake", costUsd: 0 };
-    },
-  };
 }
 
 /** Runs all steps with chosen answers for the old code and the latest release. */
@@ -200,29 +179,5 @@ describe("more tries", () => {
 
     expect(result.outcome).toBe("succeeded");
     expect(lines.join("\n")).toMatch(/step=judge accepted=false failed_check=fix_exists reason="the patch does not fit/);
-  });
-});
-
-describe("fixBranch", () => {
-  it("makes one flat name, so two tasks can not block each other", () => {
-    expect(fixBranch("commit-1/x")).toBe("fix/commit-1-x");
-  });
-});
-
-describe("stopReason", () => {
-  it("holds the task when the safety check gave no clear answer", () => {
-    expect(stopReason({ prove: { proved: true } })).toBe("held_for_private_report");
-    expect(stopReason({})).toBe("not_proved");
-  });
-});
-
-describe("targetSettings", () => {
-  it("is empty without a target, and has full paths with one", () => {
-    expect(targetSettings({})).toBeNull();
-    expect(targetSettings({ TARGET_REPO_DIR: "/repo", HOME: "/home/dev" })).toMatchObject({
-      targetDir: "/repo",
-      targetPython: "/home/dev/pypdf-venv/bin/python",
-      latestPython: "/home/dev/pypdf-latest-venv/bin/python",
-    });
   });
 });

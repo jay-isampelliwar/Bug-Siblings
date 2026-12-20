@@ -3,7 +3,7 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { sandboxed } from "../src/tools/sandbox.ts";
+import { sandboxed } from "../../src/tools/sandbox.ts";
 
 const hasBubblewrap = spawnSync("bwrap", ["--version"]).status === 0;
 

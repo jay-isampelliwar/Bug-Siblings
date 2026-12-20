@@ -138,4 +138,17 @@ docker compose exec -e BUG_SIBLINGS_TASK_ID=try-2/ASCII85Decode dev npm run star
 
 Use only `@future-agi/...` packages. Never install anything from `@omega/...`; on npm that name belongs to someone else.
 
+## Folders
+
+| Folder | What is inside |
+|---|---|
+| `src/` | Entry point, settings and job choice |
+| `src/hunt/` | Finds suspects from an old fix |
+| `src/fix/` | Proves, fixes and judges one bug |
+| `src/pipeline/` | Runs the steps, and continues after a crash |
+| `src/tools/` | Things that touch the outside: git, pytest, AI, sandbox |
+| `src/utils/` | Small helpers: log, lock, text |
+
+`tests/` has the same folders. No code file may have more than 200 lines, and a test checks this.
+
 Code follows one style: no `//` comments except `TODO`, one-line descriptions, and blank lines around blocks.
