@@ -5,12 +5,13 @@ import { realpathSync } from "node:fs";
 
 const BOT_IDENTITY = ["-c", "user.name=Bug Siblings", "-c", "user.email=bug-siblings@localhost"];
 
-/** Runs one git command in the folder and returns its output. */
+/** Runs one git command in the folder, with an optional input text, and returns its output. */
 function git(
   repoDir: string,
   args: readonly string[],
+  input = "",
 ): string {
-  return execFileSync("git", ["-C", repoDir, ...args], { encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] }).trimEnd();
+  return execFileSync("git", ["-C", repoDir, ...args], { encoding: "utf8", input, stdio: "pipe" }).trimEnd();
 }
 
 /** Throws when the folder is not the top of its own repository, so a parent repository is never touched. */
@@ -30,16 +31,36 @@ export function commitId(
   return git(repoDir, ["rev-parse", "--verify", `${ref}^{commit}`]);
 }
 
+/** Puts the files of the given commit in the folder, dropping all unsaved changes. */
+export function checkoutClean(
+  repoDir: string,
+  ref: string,
+): void {
+  assertOwnRepository(repoDir);
+  git(repoDir, ["reset", "--quiet", "--hard"]);
+  git(repoDir, ["clean", "--quiet", "-fd"]);
+  git(repoDir, ["checkout", "--quiet", "--detach", commitId(repoDir, ref)]);
+}
+
 /** Switches to a branch that starts at the given commit, dropping all unsaved changes. */
 export function startCleanBranch(
   repoDir: string,
   branch: string,
   startAt: string,
 ): void {
+  const start = commitId(repoDir, startAt);
+
+  checkoutClean(repoDir, start);
+  git(repoDir, ["checkout", "--quiet", "-B", branch]);
+}
+
+/** Applies a patch to the files, and changes nothing when any part of it does not fit. */
+export function applyPatch(
+  repoDir: string,
+  patch: string,
+): void {
   assertOwnRepository(repoDir);
-  git(repoDir, ["reset", "--quiet", "--hard"]);
-  git(repoDir, ["clean", "--quiet", "-fd"]);
-  git(repoDir, ["checkout", "--quiet", "-B", branch, startAt]);
+  git(repoDir, ["apply", "-"], patch);
 }
 
 /** Returns the files changed since the given commit, including new files that are not committed. */
