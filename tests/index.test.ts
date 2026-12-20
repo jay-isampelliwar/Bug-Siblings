@@ -1,10 +1,9 @@
-import { spawn } from "node:child_process";
-import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { main, nonNegativeInt } from "../src/index.ts";
-import { processStartTicks } from "../src/lock.ts";
+import { acquireLock } from "../src/lock.ts";
 
 let dataDir: string;
 
@@ -26,7 +25,6 @@ describe("main", () => {
     const log = readFileSync(join(dataDir, "pipeline.log"), "utf8");
 
     expect(log).toMatch(/event=run_end outcome=succeeded/);
-    expect(existsSync(join(dataDir, "pipeline.lock"))).toBe(false);
   });
 
   it("honours a custom log file and task id", async () => {
@@ -56,20 +54,12 @@ describe("main", () => {
   });
 
   it("exits 2 when another copy is running", async () => {
-    const child = spawn(process.execPath, ["-e", "setTimeout(() => {}, 30000)"]);
+    const lock = acquireLock(join(dataDir, "pipeline.lock"));
+    const code = await main({ BUG_SIBLINGS_DATA_DIR: dataDir, BUG_SIBLINGS_STEP_DELAY_MS: "0" });
+    lock.release();
 
-    try {
-      const pid = child.pid as number;
-      writeFileSync(join(dataDir, "pipeline.lock"), JSON.stringify({ pid, startTicks: processStartTicks(pid) }));
-      const code = await main({ BUG_SIBLINGS_DATA_DIR: dataDir, BUG_SIBLINGS_STEP_DELAY_MS: "0" });
-
-      expect(code).toBe(2);
-      expect(readFileSync(join(dataDir, "pipeline.log"), "utf8")).toMatch(/event=already_running/);
-    } finally {
-      const exited = new Promise((resolve) => child.once("exit", resolve));
-      child.kill("SIGKILL");
-      await exited;
-    }
+    expect(code).toBe(2);
+    expect(readFileSync(join(dataDir, "pipeline.log"), "utf8")).toMatch(/event=already_running/);
   });
 
   it("rethrows errors that are not a held lock", async () => {

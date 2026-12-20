@@ -8,7 +8,7 @@ import {
   type OmegaDurableTaskStepDefinition,
 } from "@future-agi/omega-core";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { LockHeldError } from "../src/lock.ts";
+import { acquireLock, LockHeldError } from "../src/lock.ts";
 import type { LogFields, Logger } from "../src/log.ts";
 import {
   attemptEpochId,
@@ -151,7 +151,7 @@ describe("runPipeline", () => {
     expect(log.events("step_skipped").map((entry) => entry.fields.step)).toEqual(["prove", "safety_check"]);
   });
 
-  it("is refused without the takeover (the trap from PLAN.md section 5)", async () => {
+  it("is refused without the takeover", async () => {
     const journal = new InMemoryOmegaDurableTaskJournalStore();
     const counts: Record<string, number> = {};
     void runOmegaDurableTaskEpoch({
@@ -173,7 +173,7 @@ describe("runPipeline", () => {
     expect(counts.fix).toBe(1);
   });
 
-  it("starts attempt-2 when attempt-1 failed, and finished steps of attempt-1 are not trusted across epochs", async () => {
+  it("starts attempt-2 at the failed step and does not repeat finished steps", async () => {
     const journal = new InMemoryOmegaDurableTaskJournalStore();
     const counts: Record<string, number> = {};
     const log = recordingLogger();
@@ -185,7 +185,58 @@ describe("runPipeline", () => {
     expect(result).toMatchObject({ outcome: "succeeded", epochId: "attempt-2", attempts: 2 });
     expect(log.events("epoch_failed_earlier")[0]?.fields).toMatchObject({ epoch: "attempt-1", next_epoch: "attempt-2" });
     expect(log.events("step_failed")[0]?.fields).toMatchObject({ step: "fix" });
-    expect(counts.fix).toBe(2);
+    expect(counts).toEqual({ prove: 1, safety_check: 1, fix: 2, open_pr: 1, judge: 1, learn: 1 });
+    expect(log.events("step_skipped").map((entry) => entry.fields.step)).toEqual(["prove", "safety_check"]);
+  });
+
+  it("gives later steps the saved results of an earlier attempt", async () => {
+    const journal = new InMemoryOmegaDurableTaskJournalStore();
+    const seen: unknown[] = [];
+    let fixRuns = 0;
+    const steps: OmegaDurableTaskStepDefinition[] = [
+      { stepId: "prove", stepKind: "activity", handler: () => ({ result: { test: "test_ascii85.py" } }) },
+      {
+        stepId: "fix",
+        stepKind: "activity",
+        handler: ({ priorResults }) => {
+          seen.push(priorResults.prove);
+          fixRuns++;
+
+          if (fixRuns === 1) {
+            throw new Error("fix crashed");
+          }
+
+          return { result: null };
+        },
+      },
+    ];
+
+    await runPipeline({ taskId: TASK, journal, steps, log: recordingLogger(), sleep: noSleep });
+
+    expect(seen).toEqual([{ test: "test_ascii85.py" }, { test: "test_ascii85.py" }]);
+  });
+
+  it("keeps finished work when a later attempt is cut before reaching it", async () => {
+    const journal = new InMemoryOmegaDurableTaskJournalStore();
+    const counts: Record<string, number> = {};
+    const broken = countingSteps(counts, (stepId) => {
+      if (stepId === "judge") throw new Error("judge crashed");
+    });
+
+    await runPipeline({ taskId: TASK, journal, steps: broken, log: recordingLogger(), maxAttempts: 1 });
+
+    void runOmegaDurableTaskEpoch({
+      taskId: TASK,
+      epochId: "attempt-2",
+      journal,
+      steps: countingSteps({}, () => new Promise<void>(() => {})),
+    });
+
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    const result = await runPipeline({ taskId: TASK, journal, steps: countingSteps(counts), log: recordingLogger() });
+
+    expect(result).toMatchObject({ outcome: "succeeded", epochId: "attempt-2" });
+    expect(counts).toEqual({ prove: 1, safety_check: 1, fix: 1, open_pr: 1, judge: 2, learn: 1 });
   });
 
   it("gives up after maxAttempts failed epochs", async () => {
@@ -283,21 +334,17 @@ describe("startPipeline", () => {
     }
   });
 
-  it("uses a custom task id and steps, and logs a stale lock it removed", async () => {
-    const { writeFileSync } = await import("node:fs");
-    writeFileSync(join(dataDir, "pipeline.lock"), "garbage");
-    const log = recordingLogger();
+  it("uses a custom task id and steps", async () => {
     const counts: Record<string, number> = {};
     const result = await startPipeline({
       dataDir,
-      log,
+      log: recordingLogger(),
       taskId: "custom/task",
       steps: countingSteps(counts),
     });
 
     expect(result.taskId).toBe("custom/task");
     expect(counts.learn).toBe(1);
-    expect(log.events("stale_lock_removed")).toHaveLength(1);
   });
 
   it("creates the data folder and writes to stdout when no logger is given", async () => {
@@ -307,28 +354,15 @@ describe("startPipeline", () => {
     expect(result.outcome).toBe("succeeded");
   });
 
-  it("refuses a second copy while the lock is held, and frees the lock afterwards", async () => {
-    const { acquireLock } = await import("../src/lock.ts");
-    const { spawn } = await import("node:child_process");
-    const { writeFileSync } = await import("node:fs");
-    const { processStartTicks } = await import("../src/lock.ts");
-    const child = spawn(process.execPath, ["-e", "setTimeout(() => {}, 30000)"]);
-
-    try {
-      const pid = child.pid as number;
-      writeFileSync(join(dataDir, "pipeline.lock"), JSON.stringify({ pid, startTicks: processStartTicks(pid) }));
-
-      await expect(startPipeline({ dataDir, log: recordingLogger(), steps: countingSteps({}) })).rejects.toThrow(
-        LockHeldError,
-      );
-    } finally {
-      const exited = new Promise((resolve) => child.once("exit", resolve));
-      child.kill("SIGKILL");
-      await exited;
-    }
-
+  it("refuses a second copy while the lock is held, and runs after it is free", async () => {
     const lock = acquireLock(join(dataDir, "pipeline.lock"));
+    const start = () => startPipeline({ dataDir, log: recordingLogger(), steps: countingSteps({}) });
+
+    await expect(start()).rejects.toThrow(LockHeldError);
+
     lock.release();
+
+    expect((await start()).outcome).toBe("succeeded");
   });
 });
 

@@ -80,7 +80,6 @@ describe("pull the plug: SIGKILL during `fix`, then start again", () => {
 
     expect(killed.signal).toBe("SIGKILL");
     expect(readLog()).not.toMatch(/event=run_end/);
-    expect(existsSync(join(dataDir, "pipeline.lock"))).toBe(true);
 
     const second = await startCopy().exited;
 
@@ -88,7 +87,6 @@ describe("pull the plug: SIGKILL during `fix`, then start again", () => {
 
     const log = readLog();
 
-    expect(log).toMatch(/event=stale_lock_removed/);
     expect(log).toMatch(/event=recovery_plan .*unsafe_started=fix/);
     expect(log).toMatch(/event=takeover .*steps=fix/);
     expect(log).toMatch(/event=run_end outcome=succeeded/);
@@ -99,11 +97,11 @@ describe("pull the plug: SIGKILL during `fix`, then start again", () => {
     expect(countLines(/event=step_skipped step=prove /)).toBe(1);
     expect(countLines(/event=step_skipped step=safety_check /)).toBe(1);
 
+    expect(log.lastIndexOf("event=step_skipped step=prove")).toBeLessThan(log.lastIndexOf("event=step_run step=fix"));
+
     for (const step of PIPELINE_STEP_IDS) {
       expect(countLines(new RegExp(`event=step_done step=${step} `))).toBe(1);
     }
-
-    expect(existsSync(join(dataDir, "pipeline.lock"))).toBe(false);
 
     const journal = await SqliteOmegaDurableTaskJournalStore.open(join(dataDir, "journal.sqlite"));
 

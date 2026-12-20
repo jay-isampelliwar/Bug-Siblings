@@ -6,6 +6,7 @@ import {
   planOmegaDurableTaskRecovery,
   runOmegaDurableTaskEpoch,
   SqliteOmegaDurableTaskJournalStore,
+  type JsonValue,
   type OmegaDurableTaskEpochReceipt,
   type OmegaDurableTaskJournalStore,
   type OmegaDurableTaskRecoveryPlan,
@@ -92,6 +93,33 @@ async function latestAttempt(
   return records.reduce((latest, record) => Math.max(latest, attemptNumber(record.epochId ?? "")), 0);
 }
 
+/** Returns the results of all steps that finished in any earlier epoch, by step id. */
+async function finishedResults(
+  journal: OmegaDurableTaskJournalStore,
+  taskId: string,
+): Promise<ReadonlyMap<string, JsonValue>> {
+  const records = await journal.list({ taskId });
+  const finished = records.filter((record) => record.status === "succeeded");
+
+  return new Map(finished.map((record) => [record.stepId, record.result ?? null]));
+}
+
+/** Replaces each finished step with one that only returns its saved result. */
+function reuseFinishedSteps(
+  steps: readonly OmegaDurableTaskStepDefinition[],
+  finished: ReadonlyMap<string, JsonValue>,
+): OmegaDurableTaskStepDefinition[] {
+  return steps.map((step) => {
+    const result = finished.get(step.stepId);
+
+    if (result === undefined) {
+      return step;
+    }
+
+    return { ...step, handler: () => ({ result }) };
+  });
+}
+
 /** Logs what Omega found about an earlier epoch. */
 function logPlan(
   log: Logger,
@@ -171,19 +199,23 @@ export async function runPipeline(options: RunPipelineOptions): Promise<Pipeline
 
     log.info("epoch_start", { task: taskId, epoch: epochId, attempt: attemptNumber(epochId) });
 
+    const finished = await finishedResults(journal, taskId);
+
+    for (const stepId of expectedStepIds) {
+      if (finished.has(stepId)) {
+        log.info("step_skipped", { step: stepId, reason: "already_succeeded" });
+      }
+    }
+
     const receipt = await runOmegaDurableTaskEpoch({
       taskId,
       epochId,
-      steps,
+      steps: reuseFinishedSteps(steps, finished),
       journal,
       takeOverStepIds,
     });
 
     for (const step of receipt.steps) {
-      if (step.replayed) {
-        log.info("step_skipped", { step: step.stepId, reason: "already_succeeded" });
-      }
-
       if (step.status === "failed") {
         log.warn("step_failed", { step: step.stepId, error: step.error });
       }
@@ -219,10 +251,6 @@ export async function startPipeline(options: StartPipelineOptions): Promise<Pipe
 
   try {
     log.info("lock_acquired", { pid: process.pid });
-
-    if (lock.tookOverStale) {
-      log.warn("stale_lock_removed", { dead_pid: lock.tookOverStale.pid });
-    }
 
     const journal = await SqliteOmegaDurableTaskJournalStore.open(join(options.dataDir, "journal.sqlite"));
 
