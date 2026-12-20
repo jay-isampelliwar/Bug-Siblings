@@ -42,13 +42,28 @@ Omega saves each finished step. After a crash or a failed try, finished steps ar
 - [x] `prove` and `safety_check` run the real `ASCII85Decode` test
 - [x] `open_pr` saves the fix and the new test on a local branch
 - [x] `judge` gives the verdict with tests, without AI
+- [x] AI Fixer writes the patch, and tries again with the reason when `judge` refuses
+- [x] Sandbox for tested code: no internet, no keys, and our own files are read-only
+- [x] Spending limit in the code
 
 ## Next
 
-1. [ ] Fixer with a cheap model in place of the ready patch, and `judge` decides
-2. [ ] When `judge` refuses, or the patch does not fit, the Fixer tries again with the reason
-3. [ ] Hunter finds `ASCII85Decode` by itself from the old fix
-4. [ ] Lessons from mistakes
+1. [ ] Hunter finds `ASCII85Decode` by itself from the old fix
+2. [ ] Lessons from mistakes
+3. [ ] AI writes the failing test too
+
+## How the Fixer works
+
+1. It sees the old fix, the file, the failing test and its result.
+2. It answers with small edits. Plain code puts them in the file and makes the patch.
+3. `judge` decides. When it refuses, the next try also sees the refused patch and the test output.
+4. There are three tries: `fix` and `fix_2` with Haiku 5.5, then `fix_3` with Sonnet 5.5.
+
+The Fixer does not find the bug. We still tell it the file, the name and the test.
+
+## What we learned
+
+**The verdict is only as good as the test.** At first the test only asked for `LimitReachedError`. In 3 of 5 runs the AI checked the size after decoding, and `judge` accepted it. That fix used 1.77 GB of memory before it refused. Now the test also measures memory, and the next 6 of 6 runs checked the size first.
 
 ## How `judge` decides
 
@@ -59,7 +74,7 @@ It refuses the fix at the first check that fails:
 3. `new_test`: the test that showed the bug now passes.
 4. `old_tests`: all quick old pypdf tests still pass. Slow tests and tests that need internet are not run.
 
-Until the Fixer is ready, `fix` reads a patch written by hand, `fixes/ascii85_limit.patch`. The AI must never see this file.
+`npm run start:pypdf` uses a patch written by hand, `fixes/ascii85_limit.patch`, to try everything without AI. The AI must never see this file.
 
 `outcome=succeeded` means all steps ran. Look at `accepted=` in the `judge` line for the verdict.
 
@@ -84,6 +99,9 @@ This repo is public. If a bug still works in today's pypdf, do not publish it. K
 
 - Only the Fixer and the Hunter need AI.
 - Use a cheap model first, and a bigger one only when it fails twice.
+- One Haiku try costs about $0.002, and one Sonnet try about $0.04.
+- All AI calls together stop at $0.50. Change it with `BUG_SIBLINGS_BUDGET_USD`.
+- The costs are kept in `.omega/spend.jsonl`. A call cut by a crash is counted with its highest cost.
 - Set a spending limit on the API key.
 
 ## Commands
@@ -93,13 +111,14 @@ docker compose up -d
 docker compose exec dev npm test
 docker compose exec dev npm start             # six fake steps
 docker compose exec dev npm run setup:target  # once, and after the container is made again
-docker compose exec dev npm run start:pypdf   # real test on pypdf
+docker compose exec dev npm run start:pypdf   # real test on pypdf with the ready patch, free
+docker compose exec dev npm run start:fixer   # same, but AI writes the patch
 ```
 
 A finished task is not run again. To run it once more, give it a new name:
 
 ```bash
-docker compose exec -e BUG_SIBLINGS_TASK_ID=try-2/ASCII85Decode dev npm run start:pypdf
+docker compose exec -e BUG_SIBLINGS_TASK_ID=try-2/ASCII85Decode dev npm run start:fixer
 ```
 
 Use only `@future-agi/...` packages. Never install anything from `@omega/...`; on npm that name belongs to someone else.
