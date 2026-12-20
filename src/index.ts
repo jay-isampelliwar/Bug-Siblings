@@ -6,7 +6,7 @@ import { aiFixer, patchFileFixer } from "./fix/fixer.ts";
 import type { StepOptions } from "./fix/options.ts";
 import { createSteps } from "./fix/steps.ts";
 import type { Fixer, Suspect } from "./fix/types.ts";
-import { createHuntSteps } from "./hunter.ts";
+import { createHuntSteps } from "./hunt/steps.ts";
 import { DEFAULT_STEP_DELAY_MS } from "./pipeline/fake-steps.ts";
 import { DEFAULT_TASK_ID, startPipeline } from "./pipeline/start.ts";
 import type { Model, ModelClient } from "./tools/model.ts";

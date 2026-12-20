@@ -4,16 +4,10 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { InMemoryOmegaDurableTaskJournalStore } from "@future-agi/omega-core";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import {
-  addNamesakes,
-  createHuntSteps,
-  isSuspect,
-  parseDoubt,
-  parseFileChoice,
-  parsePlaces,
-  rankOpinions,
-  type Opinion,
-} from "../src/hunter.ts";
+import { addNamesakes, parseDoubt, parseFileChoice, parsePlaces } from "../src/hunt/answers.ts";
+import { isSuspect, rankOpinions } from "../src/hunt/ranking.ts";
+import { createHuntSteps } from "../src/hunt/steps.ts";
+import type { Opinion } from "../src/hunt/types.ts";
 import { runPipeline, type PipelineResult } from "../src/pipeline/run.ts";
 import { commitAll } from "../src/tools/git.ts";
 import { openLedger } from "../src/tools/spend.ts";
