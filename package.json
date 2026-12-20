@@ -10,6 +10,7 @@
   "scripts": {
     "setup:target": "./scripts/setup-target.sh",
     "start": "node src/index.ts",
+    "start:pypdf": "TARGET_REPO_DIR=work/pypdf-night node src/index.ts",
     "typecheck": "tsc",
     "test": "vitest run",
     "coverage": "vitest run --coverage"
