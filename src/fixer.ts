@@ -3,7 +3,7 @@
 import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { applyPatch, checkoutClean, showCommit, uncommittedPatch } from "./tools/git.ts";
-import { askModel, type Model, type ModelClient, type Question } from "./tools/model.ts";
+import { askModel, section, type Model, type ModelClient, type Question } from "./tools/model.ts";
 
 export interface EarlierTry {
   readonly patch: string;
@@ -79,14 +79,6 @@ const EDITS_SCHEMA = {
   required: ["edits"],
   additionalProperties: false,
 };
-
-/** Puts a text inside a named tag, so the model can tell the parts from each other. */
-function section(
-  name: string,
-  text: string,
-): string {
-  return `<${name}>\n${text}\n</${name}>`;
-}
 
 /** Writes the question with the old fix, the code, the failing test, and what went wrong in earlier tries. */
 export function buildQuestion(
