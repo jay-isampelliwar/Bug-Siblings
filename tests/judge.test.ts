@@ -68,7 +68,7 @@ function judge(files: Readonly<Record<string, string>>): Promise<Verdict> {
 
 describe("judgeFix", () => {
   it("accepts a fix that passes the new test and all old tests", async () => {
-    expect(await judge({ "pypdf/filters.py": "works limit\n" })).toEqual({ accepted: true, failedCheck: null, reason: "" });
+    expect(await judge({ "pypdf/filters.py": "works limit\n" })).toEqual({ accepted: true, failedCheck: null, reason: "", output: "" });
   });
 
   it("refuses a fix that does not pass the new test", async () => {

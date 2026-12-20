@@ -2,6 +2,7 @@
 
 import { changedFiles, checkoutClean } from "./git.ts";
 import { runPytest } from "./pytest.ts";
+import type { Sandbox } from "./sandbox.ts";
 
 export interface JudgeOptions {
   readonly repoDir: string;
@@ -14,6 +15,7 @@ export interface JudgeOptions {
   readonly proofTimeoutMs: number;
   readonly oldTests: readonly string[];
   readonly oldTestsTimeoutMs: number;
+  readonly sandbox?: Sandbox;
 }
 
 export type JudgeCheck = "fix_exists" | "changed_files" | "new_test" | "old_tests";
@@ -22,14 +24,16 @@ export interface Verdict {
   readonly accepted: boolean;
   readonly failedCheck: JudgeCheck | null;
   readonly reason: string;
+  readonly output: string;
 }
 
 /** Returns a verdict that refuses the fix. */
 export function rejected(
   failedCheck: JudgeCheck,
   reason: string,
+  output = "",
 ): Verdict {
-  return { accepted: false, failedCheck, reason };
+  return { accepted: false, failedCheck, reason, output };
 }
 
 /** Accepts a fix only when it touches source files alone, passes the new test, and breaks no old test. */
@@ -54,10 +58,11 @@ export async function judgeFix(options: JudgeOptions): Promise<Verdict> {
     cwd: repoDir,
     tests: [options.proof],
     timeoutMs: options.proofTimeoutMs,
+    sandbox: options.sandbox,
   });
 
   if (newTest.outcome !== "passed") {
-    return rejected("new_test", `${newTest.outcome}: ${newTest.reason}`);
+    return rejected("new_test", `${newTest.outcome}: ${newTest.reason}`, newTest.output);
   }
 
   const oldTests = await runPytest({
@@ -65,11 +70,12 @@ export async function judgeFix(options: JudgeOptions): Promise<Verdict> {
     cwd: repoDir,
     tests: options.oldTests,
     timeoutMs: options.oldTestsTimeoutMs,
+    sandbox: options.sandbox,
   });
 
   if (oldTests.outcome !== "passed") {
-    return rejected("old_tests", `${oldTests.outcome}: ${oldTests.reason}`);
+    return rejected("old_tests", `${oldTests.outcome}: ${oldTests.reason}`, oldTests.output);
   }
 
-  return { accepted: true, failedCheck: null, reason: "" };
+  return { accepted: true, failedCheck: null, reason: "", output: "" };
 }

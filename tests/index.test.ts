@@ -2,7 +2,7 @@ import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { main, nonNegativeInt } from "../src/index.ts";
+import { budgetUsd, chooseFixer, main, nonNegativeInt } from "../src/index.ts";
 import { acquireLock } from "../src/lock.ts";
 
 let dataDir: string;
@@ -69,5 +69,24 @@ describe("main", () => {
     await expect(
       main({ BUG_SIBLINGS_DATA_DIR: join(blocker, "sub"), BUG_SIBLINGS_LOG_FILE: join(dataDir, "x.log") }),
     ).rejects.toThrow();
+  });
+});
+
+describe("budgetUsd", () => {
+  it("is 0.5 by default, and refuses a value that is not a number", () => {
+    expect(budgetUsd(undefined)).toBe(0.5);
+    expect(budgetUsd("0.1")).toBe(0.1);
+    expect(() => budgetUsd("0,1")).toThrow(/must be a number/);
+    expect(() => budgetUsd("-1")).toThrow(/must be a number/);
+  });
+});
+
+describe("chooseFixer", () => {
+  const target = { targetDir: "/repo", baseRef: "night", sourceDir: "pypdf" };
+
+  it("needs a key only when there is no ready patch", () => {
+    expect(chooseFixer({ BUG_SIBLINGS_PATCH: "x.patch" }, target, "/data").maxTries).toBe(1);
+    expect(chooseFixer({ OPENROUTER_API_KEY: "key" }, target, "/data").maxTries).toBe(3);
+    expect(() => chooseFixer({}, target, "/data")).toThrow(/OPENROUTER_API_KEY is not set/);
   });
 });
