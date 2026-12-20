@@ -2,11 +2,13 @@
 
 import { join, resolve } from "node:path";
 import type { OmegaDurableTaskStepDefinition } from "@future-agi/omega-core";
-import { aiFixer, patchFileFixer, type Fixer, type Suspect } from "./fixer.ts";
+import { aiFixer, patchFileFixer } from "./fix/fixer.ts";
+import type { StepOptions } from "./fix/options.ts";
+import { createSteps } from "./fix/steps.ts";
+import type { Fixer, Suspect } from "./fix/types.ts";
 import { createHuntSteps } from "./hunter.ts";
 import { DEFAULT_STEP_DELAY_MS } from "./pipeline/fake-steps.ts";
 import { DEFAULT_TASK_ID, startPipeline } from "./pipeline/start.ts";
-import { createSteps, type StepOptions } from "./steps.ts";
 import type { Model, ModelClient } from "./tools/model.ts";
 import { openLedger } from "./tools/spend.ts";
 import { LockHeldError } from "./utils/lock.ts";

@@ -3,7 +3,9 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "nod
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { aiFixer, applyEdits, parseEdits, type FixRequest, type FixResult } from "../src/fixer.ts";
+import { applyEdits, parseEdits } from "../src/fix/edits.ts";
+import { aiFixer } from "../src/fix/fixer.ts";
+import type { FixRequest, FixResult } from "../src/fix/types.ts";
 import { applyPatch, changedFiles, checkoutClean, commitAll } from "../src/tools/git.ts";
 import { openLedger } from "../src/tools/spend.ts";
 
