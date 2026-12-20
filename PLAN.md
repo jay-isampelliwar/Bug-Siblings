@@ -40,14 +40,28 @@ Omega saves each finished step. After a crash or a failed try, finished steps ar
 - [x] `src/tools/pytest.ts`: run tests with a time limit
 - [x] `src/tools/git.ts`: clean branch, changed files, commit
 - [x] `prove` and `safety_check` run the real `ASCII85Decode` test
+- [x] `open_pr` saves the fix and the new test on a local branch
+- [x] `judge` gives the verdict with tests, without AI
 
 ## Next
 
-1. [ ] `judge` runs the new test and all old tests (no AI)
-2. [ ] `open_pr` saves the fix on a local branch (no AI)
-3. [ ] Fixer with a cheap model, and `judge` decides
-4. [ ] Hunter finds `ASCII85Decode` by itself from the old fix
-5. [ ] Lessons from mistakes
+1. [ ] Fixer with a cheap model in place of the ready patch, and `judge` decides
+2. [ ] When `judge` refuses, or the patch does not fit, the Fixer tries again with the reason
+3. [ ] Hunter finds `ASCII85Decode` by itself from the old fix
+4. [ ] Lessons from mistakes
+
+## How `judge` decides
+
+It refuses the fix at the first check that fails:
+
+1. `fix_exists`: some source file was changed.
+2. `changed_files`: only files in `pypdf/` were changed, so old tests cannot be edited.
+3. `new_test`: the test that showed the bug now passes.
+4. `old_tests`: all quick old pypdf tests still pass. Slow tests and tests that need internet are not run.
+
+Until the Fixer is ready, `fix` reads a patch written by hand, `fixes/ascii85_limit.patch`. The AI must never see this file.
+
+`outcome=succeeded` means all steps ran. Look at `accepted=` in the `judge` line for the verdict.
 
 ## Old pypdf code
 
@@ -80,6 +94,12 @@ docker compose exec dev npm test
 docker compose exec dev npm start             # six fake steps
 docker compose exec dev npm run setup:target  # once, and after the container is made again
 docker compose exec dev npm run start:pypdf   # real test on pypdf
+```
+
+A finished task is not run again. To run it once more, give it a new name:
+
+```bash
+docker compose exec -e BUG_SIBLINGS_TASK_ID=try-2/ASCII85Decode dev npm run start:pypdf
 ```
 
 Use only `@future-agi/...` packages. Never install anything from `@omega/...`; on npm that name belongs to someone else.
