@@ -5,13 +5,21 @@ import { realpathSync } from "node:fs";
 
 const BOT_IDENTITY = ["-c", "user.name=Bug Siblings", "-c", "user.email=bug-siblings@localhost"];
 
-/** Runs one git command in the folder, with an optional input text, and returns its output. */
-function git(
+/** Runs one git command in the folder, with an optional input text, and returns its exact output. */
+function gitExact(
   repoDir: string,
   args: readonly string[],
   input = "",
 ): string {
-  return execFileSync("git", ["-C", repoDir, ...args], { encoding: "utf8", input, stdio: "pipe" }).trimEnd();
+  return execFileSync("git", ["-C", repoDir, ...args], { encoding: "utf8", input, stdio: "pipe" });
+}
+
+/** Runs one git command in the folder and returns its output without the last line break. */
+function git(
+  repoDir: string,
+  args: readonly string[],
+): string {
+  return gitExact(repoDir, args).trimEnd();
 }
 
 /** Throws when the folder is not the top of its own repository, so a parent repository is never touched. */
@@ -60,7 +68,23 @@ export function applyPatch(
   patch: string,
 ): void {
   assertOwnRepository(repoDir);
-  git(repoDir, ["apply", "-"], patch);
+  gitExact(repoDir, ["apply", "-"], patch);
+}
+
+/** Returns the changes of tracked files that are not committed, as a patch. */
+export function uncommittedPatch(repoDir: string): string {
+  assertOwnRepository(repoDir);
+
+  return gitExact(repoDir, ["diff", "--no-color", "--no-ext-diff", "HEAD"]);
+}
+
+/** Returns the message and the changes of one commit, only for files in the given folder. */
+export function showCommit(
+  repoDir: string,
+  ref: string,
+  folder: string,
+): string {
+  return git(repoDir, ["show", "--no-color", "--no-ext-diff", "--format=%s%n%n%b", commitId(repoDir, ref), "--", folder]);
 }
 
 /** Returns the files changed since the given commit, including new files that are not committed. */

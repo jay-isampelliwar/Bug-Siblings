@@ -4,6 +4,7 @@ import { spawn } from "node:child_process";
 import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { sandboxed, type Sandbox } from "./sandbox.ts";
 
 const PASSED_EXIT_CODE = 0;
 const FAILED_EXIT_CODE = 1;
@@ -17,11 +18,13 @@ export interface PytestOptions {
   readonly cwd: string;
   readonly tests: readonly string[];
   readonly timeoutMs: number;
+  readonly sandbox?: Sandbox;
 }
 
 export interface PytestResult {
   readonly outcome: PytestOutcome;
   readonly reason: string;
+  readonly output: string;
   readonly durationMs: number;
 }
 
@@ -63,7 +66,7 @@ export function readOutcome(
   exitCode: number | null,
   xml: string,
   output: string,
-): Omit<PytestResult, "durationMs"> {
+): Pick<PytestResult, "outcome" | "reason"> {
   if (exitCode === PASSED_EXIT_CODE) {
     return { outcome: "passed", reason: "" };
   }
@@ -138,18 +141,19 @@ function readReport(path: string): string {
 export async function runPytest(options: PytestOptions): Promise<PytestResult> {
   const reportDir = mkdtempSync(join(tmpdir(), "bs-pytest-"));
   const reportPath = join(reportDir, "report.xml");
-  const args = ["-m", "pytest", "-q", "-p", "no:cacheprovider", `--junitxml=${reportPath}`, ...options.tests];
+  const pytest = [options.python, "-m", "pytest", "-q", "-p", "no:cacheprovider", `--junitxml=${reportPath}`, ...options.tests];
+  const [command = "", ...args] = options.sandbox ? sandboxed(pytest, options.cwd, options.sandbox) : pytest;
   const startedAt = Date.now();
 
   try {
-    const end = await runProcess(options.python, args, options.cwd, options.timeoutMs);
+    const end = await runProcess(command, args, options.cwd, options.timeoutMs);
     const durationMs = Date.now() - startedAt;
 
     if (end.timedOut) {
-      return { outcome: "timeout", reason: `no result in ${options.timeoutMs} ms`, durationMs };
+      return { outcome: "timeout", reason: `no result in ${options.timeoutMs} ms`, output: end.output, durationMs };
     }
 
-    return { ...readOutcome(end.exitCode, readReport(reportPath), end.output), durationMs };
+    return { ...readOutcome(end.exitCode, readReport(reportPath), end.output), output: end.output, durationMs };
   } finally {
     rmSync(reportDir, { recursive: true, force: true });
   }

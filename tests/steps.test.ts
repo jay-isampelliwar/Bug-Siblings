@@ -4,6 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { InMemoryOmegaDurableTaskJournalStore } from "@future-agi/omega-core";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { patchFileFixer, type Fixer, type FixRequest } from "../src/fixer.ts";
 import { targetSettings } from "../src/index.ts";
 import { createLogger } from "../src/log.ts";
 import { runPipeline, type PipelineResult } from "../src/pipeline.ts";
@@ -52,18 +53,28 @@ function fakePython(
   return path;
 }
 
-/** Runs all steps with chosen answers for the old code and the latest release, and an optional patch. */
+/** Creates a fixer that gives one ready patch in each try, and keeps the requests it got. */
+function fixerWith(...patches: readonly string[]): Fixer & { readonly requests: FixRequest[] } {
+  const requests: FixRequest[] = [];
+
+  return {
+    maxTries: patches.length,
+    requests,
+    makeFix: async (request) => {
+      requests.push(request);
+
+      return { patch: patches[request.earlierTries.length] ?? "", problem: "", model: "fake", costUsd: 0 };
+    },
+  };
+}
+
+/** Runs all steps with chosen answers for the old code and the latest release. */
 function runWith(
   onTarget: string,
   onLatest: string,
-  patch?: string,
+  fixer: Fixer = fixerWith(""),
 ): Promise<PipelineResult> {
   const log = createLogger({ out: (line) => lines.push(line) });
-  const patchFile = join(dir, "fix.patch");
-
-  if (patch !== undefined) {
-    writeFileSync(patchFile, patch);
-  }
 
   const steps = createSteps({
     log,
@@ -77,7 +88,7 @@ function runWith(
     timeoutMs: 5000,
     oldTests: ["tests"],
     oldTestsTimeoutMs: 5000,
-    patchFile: patch === undefined ? null : patchFile,
+    fixer,
     delayMs: 0,
   });
 
@@ -118,7 +129,7 @@ describe("createSteps", () => {
 
 describe("fix, open_pr and judge", () => {
   it("saves the fix with the new test on its own branch, and accepts it", async () => {
-    await runWith(PASSES_WHEN_FIXED, PASSES, GOOD_PATCH);
+    await runWith(PASSES_WHEN_FIXED, PASSES, fixerWith(GOOD_PATCH));
 
     expect(lines.join("\n")).toMatch(/step=open_pr .*files="pypdf\/filters.py,tests\/test_x.py/);
     expect(lines.join("\n")).toMatch(/step=judge accepted=true failed_check=none/);
@@ -131,7 +142,7 @@ describe("fix, open_pr and judge", () => {
   });
 
   it("refuses a fix that does not remove the bug", async () => {
-    await runWith(PASSES_WHEN_FIXED, PASSES, BAD_PATCH);
+    await runWith(PASSES_WHEN_FIXED, PASSES, fixerWith(BAD_PATCH));
 
     expect(lines.join("\n")).toMatch(/step=judge accepted=false failed_check=new_test/);
   });
@@ -145,13 +156,50 @@ describe("fix, open_pr and judge", () => {
   });
 
   it("proves the bug on the old code again, even when an earlier fix is still in the folder", async () => {
-    await runWith(PASSES_WHEN_FIXED, PASSES, GOOD_PATCH);
+    await runWith(PASSES_WHEN_FIXED, PASSES, fixerWith(GOOD_PATCH));
     expect(existsSync(join(repo, "tests/test_x.py"))).toBe(true);
     lines = [];
-    await runWith(PASSES_WHEN_FIXED, PASSES, GOOD_PATCH);
+    await runWith(PASSES_WHEN_FIXED, PASSES, fixerWith(GOOD_PATCH));
 
     expect(lines.join("\n")).toMatch(/step=prove proved=true/);
     expect(lines.join("\n")).toMatch(/step=judge accepted=true/);
+  });
+});
+
+describe("more tries", () => {
+  it("gives the reason of the refused fix to the next try, and stops after an accepted one", async () => {
+    const fixer = fixerWith(BAD_PATCH, GOOD_PATCH, BAD_PATCH);
+    await runWith(PASSES_WHEN_FIXED, PASSES, fixer);
+
+    expect(fixer.requests.map((request) => request.earlierTries)).toEqual([
+      [],
+      [{ patch: BAD_PATCH, reason: "failed: Failed: DID NOT RAISE", output: "" }],
+    ]);
+
+    expect(lines.join("\n")).toMatch(/step=judge accepted=false/);
+    expect(lines.join("\n")).toMatch(/step=judge_2 accepted=true/);
+    expect(lines.join("\n")).toMatch(/event=step_not_needed step=fix_3 reason=already_accepted/);
+    expect(lines.join("\n")).toMatch(/event=step_run step=learn/);
+
+    checkoutClean(repo, "fix/commit-1-x");
+    expect(readFileSync(join(repo, "pypdf/filters.py"), "utf8")).toBe("limit\n");
+  });
+
+  it("ends with a refused verdict when no try was good", async () => {
+    const result = await runWith(PASSES_WHEN_FIXED, PASSES, fixerWith(BAD_PATCH, ""));
+
+    expect(result.outcome).toBe("succeeded");
+    expect(lines.join("\n")).not.toMatch(/accepted=true/);
+    expect(lines.join("\n")).toMatch(/step=judge_2 accepted=false failed_check=fix_exists/);
+  });
+
+  it("refuses a ready patch that does not fit, without running the task again", async () => {
+    const patchFile = join(dir, "fix.patch");
+    writeFileSync(patchFile, GOOD_PATCH.replace("-old", "-other"));
+    const result = await runWith(PASSES_WHEN_FIXED, PASSES, patchFileFixer(patchFile, repo, "night"));
+
+    expect(result.outcome).toBe("succeeded");
+    expect(lines.join("\n")).toMatch(/step=judge accepted=false failed_check=fix_exists reason="the patch does not fit/);
   });
 });
 
