@@ -9,8 +9,8 @@ import { stopReason } from "../src/fix/results.ts";
 import { createSteps } from "../src/fix/steps.ts";
 import { fixBranch } from "../src/fix/try-steps.ts";
 import type { Fixer, FixRequest } from "../src/fix/types.ts";
-import { targetSettings } from "../src/index.ts";
 import { runPipeline, type PipelineResult } from "../src/pipeline/run.ts";
+import { targetSettings } from "../src/settings.ts";
 import { checkoutClean, commitAll, commitId } from "../src/tools/git.ts";
 import { createLogger } from "../src/utils/log.ts";
 
