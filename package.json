@@ -8,6 +8,7 @@
     "node": ">=22.18.0"
   },
   "scripts": {
+    "setup:target": "./scripts/setup-target.sh",
     "start": "node src/index.ts",
     "typecheck": "tsc",
     "test": "vitest run",
