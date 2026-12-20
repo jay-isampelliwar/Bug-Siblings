@@ -16,6 +16,7 @@ import type { Logger } from "./utils/log.ts";
 const DEFAULT_OLD_FIX = "e51d07807ffcdaf18077b9486dadb3dc05b368da";
 export const DEFAULT_HUNT_TASK_ID = "commit-e51d0780/hunt";
 const JOBS = ["fix", "hunt"] as const;
+
 type Job = (typeof JOBS)[number];
 
 const DEFAULT_SUSPECT: Suspect = {

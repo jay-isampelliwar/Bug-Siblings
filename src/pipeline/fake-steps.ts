@@ -4,8 +4,11 @@ import type { OmegaDurableTaskStepDefinition } from "@future-agi/omega-core";
 import type { Logger } from "../utils/log.ts";
 
 export const PIPELINE_STEP_IDS = ["prove", "safety_check", "fix", "open_pr", "judge", "learn"] as const;
+
 export type PipelineStepId = (typeof PIPELINE_STEP_IDS)[number];
+
 export const DEFAULT_STEP_DELAY_MS = 5000;
+
 export type Sleep = (ms: number) => Promise<void>;
 
 /** Waits for the given time with the real timer. */

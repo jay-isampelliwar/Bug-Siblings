@@ -14,6 +14,7 @@ import { fixedNames, readSources } from "./sources.ts";
 import type { FileChoice, HunterOptions, Place } from "./types.ts";
 
 const MAX_DOUBTS = 20;
+
 type PriorResults = Readonly<Record<string, JsonValue>>;
 
 /** Returns the cost of several answers together. */
