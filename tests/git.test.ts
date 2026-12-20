@@ -1,9 +1,17 @@
 import { execFileSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { basename, join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { assertOwnRepository, changedFiles, commitAll, commitId, startCleanBranch } from "../src/tools/git.ts";
+import {
+  applyPatch,
+  assertOwnRepository,
+  changedFiles,
+  checkoutClean,
+  commitAll,
+  commitId,
+  startCleanBranch,
+} from "../src/tools/git.ts";
 
 let repo: string;
 let base: string;
@@ -39,6 +47,46 @@ describe("startCleanBranch", () => {
     startCleanBranch(repo, "fix/ascii85", base);
 
     expect(commitId(repo)).toBe(base);
+  });
+});
+
+describe("checkoutClean", () => {
+  it("brings back the old files after a fix was committed on a branch", () => {
+    startCleanBranch(repo, "fix/ascii85", base);
+    writeFileSync(join(repo, "filters.py"), "new\n");
+    const fixed = commitAll(repo, "Fix");
+    checkoutClean(repo, "night");
+
+    expect(readFileSync(join(repo, "filters.py"), "utf8")).toBe("old\n");
+    expect(commitId(repo, "fix/ascii85")).toBe(fixed);
+  });
+});
+
+describe("applyPatch", () => {
+  const patchFor = (path: string, before: string): string =>
+    `--- a/${path}\n+++ b/${path}\n@@ -1 +1 @@\n-${before}\n+new\n`;
+
+  it("changes the file when the patch fits", () => {
+    applyPatch(repo, patchFor("filters.py", "old"));
+
+    expect(readFileSync(join(repo, "filters.py"), "utf8")).toBe("new\n");
+  });
+
+  it("refuses a patch that does not fit", () => {
+    expect(() => applyPatch(repo, patchFor("filters.py", "other"))).toThrow(/patch does not apply/);
+    expect(changedFiles(repo, base)).toEqual([]);
+  });
+
+  it("refuses a patch that changes a file outside the repository", () => {
+    const outside = `${repo}-outside.py`;
+    writeFileSync(outside, "old\n");
+
+    try {
+      expect(() => applyPatch(repo, patchFor(`../${basename(outside)}`, "old"))).toThrow(/invalid path/);
+      expect(readFileSync(outside, "utf8")).toBe("old\n");
+    } finally {
+      rmSync(outside);
+    }
   });
 });
 
