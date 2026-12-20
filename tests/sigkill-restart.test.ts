@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { SqliteOmegaDurableTaskJournalStore } from "@future-agi/omega-core";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { PIPELINE_STEP_IDS } from "../src/pipeline.ts";
+import { PIPELINE_STEP_IDS } from "../src/pipeline/fake-steps.ts";
 
 const ENTRY = join(import.meta.dirname, "..", "src", "index.ts");
 const TASK = "commit-e51d0780/ASCII85Decode";

@@ -5,7 +5,7 @@ import { tmpdir } from "node:os";
 import { basename, join } from "node:path";
 import type { JsonValue, OmegaDurableTaskStepDefinition } from "@future-agi/omega-core";
 import type { EarlierTry, Fixer } from "./fixer.ts";
-import { createFakeSteps, type PipelineStepId } from "./pipeline.ts";
+import { createFakeSteps, type PipelineStepId } from "./pipeline/fake-steps.ts";
 import { applyPatch, changedFiles, checkoutClean, commitAll, commitId, startCleanBranch } from "./tools/git.ts";
 import { judgeFix, rejected } from "./tools/judge.ts";
 import { runPytest, type PytestResult } from "./tools/pytest.ts";

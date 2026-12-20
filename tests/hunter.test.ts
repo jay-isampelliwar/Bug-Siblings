@@ -14,7 +14,7 @@ import {
   rankOpinions,
   type Opinion,
 } from "../src/hunter.ts";
-import { runPipeline, type PipelineResult } from "../src/pipeline.ts";
+import { runPipeline, type PipelineResult } from "../src/pipeline/run.ts";
 import { commitAll } from "../src/tools/git.ts";
 import { openLedger } from "../src/tools/spend.ts";
 import { createLogger } from "../src/utils/log.ts";

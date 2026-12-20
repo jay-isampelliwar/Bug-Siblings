@@ -6,7 +6,7 @@ import { InMemoryOmegaDurableTaskJournalStore } from "@future-agi/omega-core";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { patchFileFixer, type Fixer, type FixRequest } from "../src/fixer.ts";
 import { targetSettings } from "../src/index.ts";
-import { runPipeline, type PipelineResult } from "../src/pipeline.ts";
+import { runPipeline, type PipelineResult } from "../src/pipeline/run.ts";
 import { createSteps, fixBranch, stopReason } from "../src/steps.ts";
 import { checkoutClean, commitAll, commitId } from "../src/tools/git.ts";
 import { createLogger } from "../src/utils/log.ts";

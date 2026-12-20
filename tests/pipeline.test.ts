@@ -8,14 +8,10 @@ import {
   type OmegaDurableTaskStepDefinition,
 } from "@future-agi/omega-core";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import {
-  attemptEpochId,
-  attemptNumber,
-  createFakeSteps,
-  PIPELINE_STEP_IDS,
-  runPipeline,
-  startPipeline,
-} from "../src/pipeline.ts";
+import { attemptEpochId, attemptNumber } from "../src/pipeline/attempts.ts";
+import { createFakeSteps, PIPELINE_STEP_IDS } from "../src/pipeline/fake-steps.ts";
+import { runPipeline } from "../src/pipeline/run.ts";
+import { startPipeline } from "../src/pipeline/start.ts";
 import { acquireLock, LockHeldError } from "../src/utils/lock.ts";
 import type { LogFields, Logger } from "../src/utils/log.ts";
 
