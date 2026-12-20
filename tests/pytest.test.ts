@@ -1,0 +1,96 @@
+import { chmodSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { isBrokenTest, readOutcome, reportMessages, runPytest, type PytestResult } from "../src/tools/pytest.ts";
+
+const NOT_RAISED = `<testcase><failure message="Failed: DID NOT RAISE &lt;class &apos;LimitReachedError&apos;&gt;">x</failure></testcase>`;
+
+let dir: string;
+
+beforeEach(() => {
+  dir = mkdtempSync(join(tmpdir(), "bs-fake-python-"));
+});
+
+afterEach(() => {
+  rmSync(dir, { recursive: true, force: true });
+});
+
+/** Runs a small shell program in place of Python, with `$report` set to the report path. */
+function runFake(
+  script: string,
+  timeoutMs = 5000,
+): Promise<PytestResult> {
+  const python = join(dir, "python");
+  const findReport = 'for arg in "$@"; do case "$arg" in --junitxml=*) report="${arg#--junitxml=}";; esac; done';
+  writeFileSync(python, `#!/bin/sh\n${findReport}\n${script}\n`);
+  chmodSync(python, 0o755);
+
+  return runPytest({ python, cwd: dir, tests: ["test_x.py"], timeoutMs });
+}
+
+describe("runPytest", () => {
+  it("returns passed", async () => {
+    expect(await runFake("exit 0")).toMatchObject({ outcome: "passed", reason: "" });
+  });
+
+  it("returns failed with the reason", async () => {
+    const result = await runFake(`cat > "$report" <<'XML'\n${NOT_RAISED}\nXML\nexit 1`);
+
+    expect(result).toMatchObject({ outcome: "failed", reason: "Failed: DID NOT RAISE <class 'LimitReachedError'>" });
+  });
+
+  it("returns error with the output when pytest cannot start", async () => {
+    const result = await runFake("echo 'No module named pytest' >&2; exit 1");
+
+    expect(result).toMatchObject({ outcome: "error", reason: "No module named pytest" });
+  });
+
+  it("stops the test and its child processes after the time limit", async () => {
+    const result = await runFake("sleep 30 & sleep 30", 200);
+
+    expect(result.outcome).toBe("timeout");
+    expect(result.durationMs).toBeLessThan(5000);
+  });
+
+  it("does not give our API keys to the tested code", async () => {
+    process.env.OPENROUTER_API_KEY = "secret-for-test";
+
+    try {
+      const result = await runFake('echo "key=[$OPENROUTER_API_KEY]"; exit 2');
+
+      expect(result.reason).toBe("key=[]");
+    } finally {
+      delete process.env.OPENROUTER_API_KEY;
+    }
+  });
+
+  it("rejects when Python is missing", async () => {
+    const options = { python: join(dir, "missing"), cwd: dir, tests: [], timeoutMs: 1000 };
+
+    await expect(runPytest(options)).rejects.toThrow(/ENOENT/);
+  });
+});
+
+describe("readOutcome", () => {
+  it("treats a broken test as error, never as failed", () => {
+    const xml = `<failure message="ImportError: cannot import name &apos;ASCII86&apos;">x</failure>`;
+
+    expect(readOutcome(1, xml, "")).toMatchObject({ outcome: "error" });
+    expect(isBrokenTest("AttributeError: no attribute 'decod'")).toBe(true);
+    expect(isBrokenTest("RecursionError: maximum recursion depth exceeded")).toBe(false);
+  });
+
+  it("gives the exit code when there is nothing else to show", () => {
+    expect(readOutcome(5, "", "")).toEqual({ outcome: "error", reason: "pytest ended with exit code 5" });
+  });
+});
+
+describe("reportMessages", () => {
+  it("reads every message of one kind", () => {
+    const xml = `<error message="a &amp;lt; b">x</error><failure message="line&#10;two &#x41;">y</failure>`;
+
+    expect(reportMessages(xml, "error")).toEqual(["a &lt; b"]);
+    expect(reportMessages(xml, "failure")).toEqual(["line\ntwo A"]);
+  });
+});
