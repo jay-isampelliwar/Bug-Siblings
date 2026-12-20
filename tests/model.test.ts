@@ -65,4 +65,31 @@ describe("askModel", () => {
     await expect(answer).rejects.toThrow(/test\/model answered 402: .*no credit/);
     expect([...costs.values()]).toEqual([0]);
   });
+
+  it.each([
+    ["connects again when the request was not sent", "UND_ERR_CONNECT_TIMEOUT", 2],
+    ["does not ask twice when the answer was lost, because it may be paid", "ECONNRESET", 1],
+  ])("%s", async (_name, code, connections) => {
+    const { ledger, costs } = fakeLedger();
+    let count = 0;
+
+    const fakeFetch: typeof fetch = async () => {
+      count++;
+
+      if (count === 1) {
+        throw new TypeError("fetch failed", { cause: { code } });
+      }
+
+      return Response.json({ choices: [{ finish_reason: "stop", message: { content: "{}" } }], usage: { cost: 0.001 } });
+    };
+
+    const costUsd = await askModel({ apiKey: "key", ledger, fetch: fakeFetch }, MODEL, QUESTION).then(
+      (answer) => answer.costUsd,
+      (error: Error) => error.message,
+    );
+
+    expect(count).toBe(connections);
+    expect(costUsd).toEqual(connections === 2 ? 0.001 : "request to OpenRouter failed: fetch failed (ECONNRESET)");
+    expect([...costs.values()]).toEqual([connections === 2 ? 0.001 : highestCostUsd(MODEL, QUESTION)]);
+  });
 });

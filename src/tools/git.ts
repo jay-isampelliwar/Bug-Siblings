@@ -87,6 +87,46 @@ export function showCommit(
   return git(repoDir, ["show", "--no-color", "--no-ext-diff", "--format=%s%n%n%b", commitId(repoDir, ref), "--", folder]);
 }
 
+/** Returns the files that one commit changed. */
+export function filesOfCommit(
+  repoDir: string,
+  ref: string,
+): string[] {
+  const files = git(repoDir, ["show", "--name-only", "--no-renames", "--format=", commitId(repoDir, ref)]);
+
+  return files.split("\n").filter((file) => file !== "");
+}
+
+/** Returns the content of a file as it was in one commit. */
+export function fileAt(
+  repoDir: string,
+  ref: string,
+  file: string,
+): string {
+  return gitExact(repoDir, ["show", `${commitId(repoDir, ref)}:${file}`]);
+}
+
+/** Returns the line numbers that one commit added or changed in a file. */
+export function linesChangedBy(
+  repoDir: string,
+  ref: string,
+  file: string,
+): number[] {
+  const diff = git(repoDir, ["show", "--unified=0", "--no-color", "--no-ext-diff", "--format=", commitId(repoDir, ref), "--", file]);
+
+  return [...diff.matchAll(/^@@ -\S+ \+(\d+)(?:,(\d+))? @@/gm)].flatMap(([, start, count = "1"]) =>
+    Array.from({ length: Number(count) }, (_value, index) => Number(start) + index),
+  );
+}
+
+/** Returns all committed files in a folder. */
+export function listFiles(
+  repoDir: string,
+  folder: string,
+): string[] {
+  return git(repoDir, ["ls-files", "--", folder]).split("\n").filter((file) => file !== "");
+}
+
 /** Returns the files changed since the given commit, including new files that are not committed. */
 export function changedFiles(
   repoDir: string,

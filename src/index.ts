@@ -1,12 +1,14 @@
 /** Entry point that starts or restarts the night run. */
 
 import { join, resolve } from "node:path";
+import type { OmegaDurableTaskStepDefinition } from "@future-agi/omega-core";
 import { aiFixer, patchFileFixer, type Fixer, type Suspect } from "./fixer.ts";
+import { createHuntSteps } from "./hunter.ts";
 import { LockHeldError } from "./lock.ts";
-import { createLogger } from "./log.ts";
+import { createLogger, type Logger } from "./log.ts";
 import { DEFAULT_STEP_DELAY_MS, DEFAULT_TASK_ID, startPipeline } from "./pipeline.ts";
 import { createSteps, type StepOptions } from "./steps.ts";
-import type { Model } from "./tools/model.ts";
+import type { Model, ModelClient } from "./tools/model.ts";
 import { openLedger } from "./tools/spend.ts";
 
 const DEFAULT_PROOF = "proofs/test_ascii85_limit.py";
@@ -15,10 +17,16 @@ const OLD_TESTS = ["-m", "not enable_socket and not slow", "tests"];
 const OLD_TESTS_TIMEOUT_MS = 600_000;
 const DEFAULT_BUDGET_USD = 0.5;
 
+const DEFAULT_OLD_FIX = "e51d07807ffcdaf18077b9486dadb3dc05b368da";
+const DEFAULT_HUNT_TASK_ID = "commit-e51d0780/hunt";
+const JOBS = ["fix", "hunt"] as const;
+
+type Job = (typeof JOBS)[number];
+
 const DEFAULT_SUSPECT: Suspect = {
   name: "ASCII85Decode",
   file: "pypdf/filters.py",
-  oldFixCommit: "e51d07807ffcdaf18077b9486dadb3dc05b368da",
+  oldFixCommit: DEFAULT_OLD_FIX,
 };
 
 const HAIKU: Model = {
@@ -86,6 +94,21 @@ export function targetSettings(env: MainEnv): Omit<StepOptions, "log" | "taskId"
   };
 }
 
+/** Returns the client for AI calls with its spending limit, and throws when there is no key. */
+function modelClient(
+  env: MainEnv,
+  dataDir: string,
+): ModelClient {
+  if (!env.OPENROUTER_API_KEY) {
+    throw new Error("OPENROUTER_API_KEY is not set, add it to .env");
+  }
+
+  return {
+    apiKey: env.OPENROUTER_API_KEY,
+    ledger: openLedger(join(dataDir, "spend.jsonl"), budgetUsd(env.BUG_SIBLINGS_BUDGET_USD)),
+  };
+}
+
 /** Returns the ready patch when one is given, or else the AI fixer with its spending limit. */
 export function chooseFixer(
   env: MainEnv,
@@ -96,15 +119,8 @@ export function chooseFixer(
     return patchFileFixer(resolve(env.BUG_SIBLINGS_PATCH), target.targetDir, target.baseRef);
   }
 
-  if (!env.OPENROUTER_API_KEY) {
-    throw new Error("OPENROUTER_API_KEY is not set, add it to .env or give a ready patch in BUG_SIBLINGS_PATCH");
-  }
-
   return aiFixer({
-    client: {
-      apiKey: env.OPENROUTER_API_KEY,
-      ledger: openLedger(join(dataDir, "spend.jsonl"), budgetUsd(env.BUG_SIBLINGS_BUDGET_USD)),
-    },
+    client: modelClient(env, dataDir),
     models: FIXER_MODELS,
     repoDir: target.targetDir,
     baseRef: target.baseRef,
@@ -113,17 +129,56 @@ export function chooseFixer(
   });
 }
 
+/** Reads which job to run, and throws for an unknown one. */
+export function chosenJob(value: string | undefined): Job {
+  const job = JOBS.find((name) => name === (value || "fix"));
+
+  if (job === undefined) {
+    throw new Error(`BUG_SIBLINGS_JOB must be ${JOBS.join(" or ")}, not "${value}"`);
+  }
+
+  return job;
+}
+
+/** Creates the steps of the chosen job, or nothing when no target repository is given. */
+function chooseSteps(
+  env: MainEnv,
+  job: Job,
+  taskId: string,
+  dataDir: string,
+  log: Logger,
+): OmegaDurableTaskStepDefinition[] | undefined {
+  const target = targetSettings(env);
+
+  if (target === null) {
+    return undefined;
+  }
+
+  if (job === "hunt") {
+    return createHuntSteps({
+      log,
+      client: modelClient(env, dataDir),
+      model: HAIKU,
+      repoDir: target.targetDir,
+      baseRef: target.baseRef,
+      sourceDir: target.sourceDir,
+      oldFixCommit: env.BUG_SIBLINGS_OLD_FIX || DEFAULT_OLD_FIX,
+    });
+  }
+
+  const delayMs = nonNegativeInt(env.BUG_SIBLINGS_STEP_DELAY_MS, DEFAULT_STEP_DELAY_MS);
+
+  return createSteps({ ...target, log, taskId, delayMs, fixer: chooseFixer(env, target, dataDir) });
+}
+
 /** Runs the pipeline and returns the exit code: 0 done, 1 failed, 2 another copy is running. */
 export async function main(env: MainEnv = process.env): Promise<number> {
   const dataDir = env.BUG_SIBLINGS_DATA_DIR || ".omega";
   const log = createLogger({ file: env.BUG_SIBLINGS_LOG_FILE || join(dataDir, "pipeline.log") });
   const stepDelayMs = nonNegativeInt(env.BUG_SIBLINGS_STEP_DELAY_MS, DEFAULT_STEP_DELAY_MS);
-  const taskId = env.BUG_SIBLINGS_TASK_ID || DEFAULT_TASK_ID;
-  const target = targetSettings(env);
-
-  const steps = target
-    ? createSteps({ ...target, log, taskId, delayMs: stepDelayMs, fixer: chooseFixer(env, target, dataDir) })
-    : undefined;
+  const job = chosenJob(env.BUG_SIBLINGS_JOB);
+  const taskId = env.BUG_SIBLINGS_TASK_ID || (job === "hunt" ? DEFAULT_HUNT_TASK_ID : DEFAULT_TASK_ID);
+  const steps = chooseSteps(env, job, taskId, dataDir, log);
 
   try {
     const result = await startPipeline({

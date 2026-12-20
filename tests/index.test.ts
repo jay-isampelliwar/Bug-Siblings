@@ -2,7 +2,7 @@ import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { budgetUsd, chooseFixer, main, nonNegativeInt } from "../src/index.ts";
+import { budgetUsd, chooseFixer, chosenJob, main, nonNegativeInt } from "../src/index.ts";
 import { acquireLock } from "../src/lock.ts";
 
 let dataDir: string;
@@ -88,5 +88,13 @@ describe("chooseFixer", () => {
     expect(chooseFixer({ BUG_SIBLINGS_PATCH: "x.patch" }, target, "/data").maxTries).toBe(1);
     expect(chooseFixer({ OPENROUTER_API_KEY: "key" }, target, "/data").maxTries).toBe(3);
     expect(() => chooseFixer({}, target, "/data")).toThrow(/OPENROUTER_API_KEY is not set/);
+  });
+});
+
+describe("chosenJob", () => {
+  it("is fix by default, and refuses an unknown job", () => {
+    expect(chosenJob(undefined)).toBe("fix");
+    expect(chosenJob("hunt")).toBe("hunt");
+    expect(() => chosenJob("hnut")).toThrow(/must be fix or hunt/);
   });
 });
