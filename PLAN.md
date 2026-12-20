@@ -45,12 +45,23 @@ Omega saves each finished step. After a crash or a failed try, finished steps ar
 - [x] AI Fixer writes the patch, and tries again with the reason when `judge` refuses
 - [x] Sandbox for tested code: no internet, no keys, and our own files are read-only
 - [x] Spending limit in the code
+- [x] Hunter finds `ASCII85Decode` by itself from the old fix
 
 ## Next
 
-1. [ ] Hunter finds `ASCII85Decode` by itself from the old fix
-2. [ ] Lessons from mistakes
-3. [ ] AI writes the failing test too
+1. [ ] AI writes the failing test for each suspect, and only a real failure counts
+2. [ ] Connect all parts: Hunter, test, Fixer
+3. [ ] Lessons from mistakes
+
+## How the Hunter works
+
+It gets only the old fix, and no hint about the answer.
+
+1. `choose_files`: AI says what the mistake was, and picks up to 6 files from a list of names.
+2. `list_places`: AI lists the functions that do the same kind of work. Plain code adds functions with the same name as the fixed one, because AI sometimes forgets them.
+3. `doubt_places`: each place without a visible protection gets a second look, which tries to break it.
+
+A suspect is only an opinion. Many suspects are wrong, and only a failing test can prove one.
 
 ## How the Fixer works
 
@@ -59,11 +70,15 @@ Omega saves each finished step. After a crash or a failed try, finished steps ar
 3. `judge` decides. When it refuses, the next try also sees the refused patch and the test output.
 4. There are three tries, `fix`, `fix_2` and `fix_3`, all with Haiku 5.5.
 
-The Fixer does not find the bug. We still tell it the file, the name and the test.
+The Fixer is not connected to the Hunter yet. We still tell it the file, the name and the test.
 
 ## What we learned
 
 **The verdict is only as good as the test.** At first the test only asked for `LimitReachedError`. In 3 of 5 runs the AI checked the size after decoding, and `judge` accepted it. That fix used 1.77 GB of memory before it refused. Now the test also measures memory, and the next 6 of 6 runs checked the size first.
+
+**Ask AI for facts, not for decisions.** The Hunter first cleared `ASCII85Decode` with a wrong fact, that the output is always smaller. On the second look it found that `z` becomes 4 bytes, but called it harmless. Now it only tells how much the input can grow, and plain code decides.
+
+We changed the Hunter while looking at this one example. With the final version it found `ASCII85Decode` in 3 of 3 runs, at places 1, 8 and 5 of the list. It also ran on another kind of old fix, but those suspects are not tested.
 
 ## How `judge` decides
 
@@ -93,12 +108,12 @@ A wrong import or a missing function is an `error`, not proof.
 
 ## Safety
 
-This repo is public. If a bug still works in today's pypdf, do not publish it. Keep it in `private/` and report it to the pypdf team.
+This repo is public. Do not write names of untested suspects here. If a bug still works in today's pypdf, do not publish it. Keep it in `private/` and report it to the pypdf team.
 
 ## Cost
 
 - Only the Fixer and the Hunter need AI.
-- Use only Haiku 5.5. One try costs about $0.002.
+- Use only Haiku 5.5. One try costs about $0.002, and one hunt about $0.02 to $0.04.
 - All AI calls together stop at $0.50. Change it with `BUG_SIBLINGS_BUDGET_USD`.
 - The costs are kept in `.omega/spend.jsonl`. A call cut by a crash is counted with its highest cost.
 - Set a spending limit on the API key.
@@ -111,6 +126,7 @@ docker compose exec dev npm test
 docker compose exec dev npm start             # six fake steps
 docker compose exec dev npm run setup:target  # once, and after the container is made again
 docker compose exec dev npm run start:pypdf   # real test on pypdf with the ready patch, free
+docker compose exec dev npm run start:hunter  # AI looks for suspects
 docker compose exec dev npm run start:fixer   # same, but AI writes the patch
 ```
 
