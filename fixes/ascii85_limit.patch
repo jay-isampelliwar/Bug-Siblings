@@ -1,0 +1,25 @@
+diff --git a/pypdf/filters.py b/pypdf/filters.py
+index 3020411..5f5e241 100644
+--- a/pypdf/filters.py
++++ b/pypdf/filters.py
+@@ -71,6 +71,7 @@ from .generic import (
+     is_null_or_none,
+ )
+ 
++ASCII85_MAX_OUTPUT_LENGTH = 75_000_000
+ JBIG2_MAX_OUTPUT_LENGTH = 75_000_000
+ LZW_MAX_OUTPUT_LENGTH = 75_000_000
+ RUN_LENGTH_MAX_OUTPUT_LENGTH = 75_000_000
+@@ -507,6 +508,12 @@ class ASCII85Decode:
+         data = data.strip(WHITESPACES_AS_BYTES)
+         if len(data) > 2 and data.endswith(b">"):
+             data = data[:-1].rstrip(WHITESPACES_AS_BYTES) + data[-1:]
++        z_count = data.count(b"z")
++        expected_length = z_count * 4 + (len(data) - z_count) * 4 // 5
++        if expected_length > ASCII85_MAX_OUTPUT_LENGTH:
++            raise LimitReachedError(
++                f"Limit reached while decompressing. {expected_length} > {ASCII85_MAX_OUTPUT_LENGTH}"
++            )
+         try:
+             return a85decode(data, adobe=True, ignorechars=WHITESPACES_AS_BYTES)
+         except ValueError as error:
