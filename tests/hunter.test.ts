@@ -14,10 +14,10 @@ import {
   rankOpinions,
   type Opinion,
 } from "../src/hunter.ts";
-import { createLogger } from "../src/log.ts";
 import { runPipeline, type PipelineResult } from "../src/pipeline.ts";
 import { commitAll } from "../src/tools/git.ts";
 import { openLedger } from "../src/tools/spend.ts";
+import { createLogger } from "../src/utils/log.ts";
 
 const FILTERS = "class LZW:\n    def decode(self):\n        pass\n\nclass Other:\n    def decode(self):\n        pass\n";
 const MODEL = { id: "cheap", inputUsdPerMillion: 1, outputUsdPerMillion: 1, maxOutputTokens: 100 };

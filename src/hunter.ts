@@ -3,10 +3,11 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import type { JsonValue, OmegaDurableTaskStepDefinition } from "@future-agi/omega-core";
-import type { Logger } from "./log.ts";
 import { checkoutClean, fileAt, filesOfCommit, linesChangedBy, listFiles, showCommit } from "./tools/git.ts";
-import { askModel, section, type Model, type ModelClient, type Question } from "./tools/model.ts";
-import { definitionOf, namesAtLines, namesEndingWith, outline } from "./tools/outline.ts";
+import { askModel, type Model, type ModelClient, type Question } from "./tools/model.ts";
+import type { Logger } from "./utils/log.ts";
+import { definitionOf, namesAtLines, namesEndingWith, outline } from "./utils/outline.ts";
+import { section } from "./utils/text.ts";
 
 const MAX_FILES = 6;
 const MAX_DOUBTS = 20;

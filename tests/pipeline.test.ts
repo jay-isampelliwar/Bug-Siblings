@@ -8,8 +8,6 @@ import {
   type OmegaDurableTaskStepDefinition,
 } from "@future-agi/omega-core";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { acquireLock, LockHeldError } from "../src/lock.ts";
-import type { LogFields, Logger } from "../src/log.ts";
 import {
   attemptEpochId,
   attemptNumber,
@@ -18,6 +16,8 @@ import {
   runPipeline,
   startPipeline,
 } from "../src/pipeline.ts";
+import { acquireLock, LockHeldError } from "../src/utils/lock.ts";
+import type { LogFields, Logger } from "../src/utils/log.ts";
 
 interface LogEntry {
   readonly level: "info" | "warn";

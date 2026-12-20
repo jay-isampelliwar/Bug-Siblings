@@ -6,10 +6,10 @@ import { InMemoryOmegaDurableTaskJournalStore } from "@future-agi/omega-core";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { patchFileFixer, type Fixer, type FixRequest } from "../src/fixer.ts";
 import { targetSettings } from "../src/index.ts";
-import { createLogger } from "../src/log.ts";
 import { runPipeline, type PipelineResult } from "../src/pipeline.ts";
 import { createSteps, fixBranch, stopReason } from "../src/steps.ts";
 import { checkoutClean, commitAll, commitId } from "../src/tools/git.ts";
+import { createLogger } from "../src/utils/log.ts";
 
 const PASSES = "exit 0";
 const SHOWS_BUG = `cat > "$report" <<'XML'\n<failure message="Failed: DID NOT RAISE">x</failure>\nXML\nexit 1`;

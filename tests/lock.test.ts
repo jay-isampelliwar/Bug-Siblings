@@ -3,9 +3,9 @@ import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { acquireLock, LockHeldError } from "../src/lock.ts";
+import { acquireLock, LockHeldError } from "../src/utils/lock.ts";
 
-const LOCK_MODULE = join(import.meta.dirname, "..", "src", "lock.ts");
+const LOCK_MODULE = join(import.meta.dirname, "..", "src", "utils", "lock.ts");
 const CONTENDER = `
   import { acquireLock } from ${JSON.stringify(LOCK_MODULE)};
   const [lockPath, startAt] = process.argv.slice(1);

@@ -3,7 +3,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { budgetUsd, chooseFixer, chosenJob, main, nonNegativeInt } from "../src/index.ts";
-import { acquireLock } from "../src/lock.ts";
+import { acquireLock } from "../src/utils/lock.ts";
 
 let dataDir: string;
 

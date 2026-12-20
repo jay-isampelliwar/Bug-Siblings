@@ -12,8 +12,8 @@ import {
   type OmegaDurableTaskRecoveryPlan,
   type OmegaDurableTaskStepDefinition,
 } from "@future-agi/omega-core";
-import { acquireLock } from "./lock.ts";
-import { createLogger, type Logger } from "./log.ts";
+import { acquireLock } from "./utils/lock.ts";
+import { createLogger, type Logger } from "./utils/log.ts";
 
 export const PIPELINE_STEP_IDS = ["prove", "safety_check", "fix", "open_pr", "judge", "learn"] as const;
 export type PipelineStepId = (typeof PIPELINE_STEP_IDS)[number];

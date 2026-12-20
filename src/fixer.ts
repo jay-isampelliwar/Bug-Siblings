@@ -3,7 +3,8 @@
 import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { applyPatch, checkoutClean, showCommit, uncommittedPatch } from "./tools/git.ts";
-import { askModel, section, type Model, type ModelClient, type Question } from "./tools/model.ts";
+import { askModel, type Model, type ModelClient, type Question } from "./tools/model.ts";
+import { section } from "./utils/text.ts";
 
 export interface EarlierTry {
   readonly patch: string;

@@ -5,12 +5,12 @@ import { tmpdir } from "node:os";
 import { basename, join } from "node:path";
 import type { JsonValue, OmegaDurableTaskStepDefinition } from "@future-agi/omega-core";
 import type { EarlierTry, Fixer } from "./fixer.ts";
-import type { Logger } from "./log.ts";
 import { createFakeSteps, type PipelineStepId } from "./pipeline.ts";
 import { applyPatch, changedFiles, checkoutClean, commitAll, commitId, startCleanBranch } from "./tools/git.ts";
 import { judgeFix, rejected } from "./tools/judge.ts";
 import { runPytest, type PytestResult } from "./tools/pytest.ts";
 import type { Sandbox } from "./tools/sandbox.ts";
+import type { Logger } from "./utils/log.ts";
 
 export interface StepOptions {
   readonly log: Logger;

@@ -4,12 +4,12 @@ import { join, resolve } from "node:path";
 import type { OmegaDurableTaskStepDefinition } from "@future-agi/omega-core";
 import { aiFixer, patchFileFixer, type Fixer, type Suspect } from "./fixer.ts";
 import { createHuntSteps } from "./hunter.ts";
-import { LockHeldError } from "./lock.ts";
-import { createLogger, type Logger } from "./log.ts";
 import { DEFAULT_STEP_DELAY_MS, DEFAULT_TASK_ID, startPipeline } from "./pipeline.ts";
 import { createSteps, type StepOptions } from "./steps.ts";
 import type { Model, ModelClient } from "./tools/model.ts";
 import { openLedger } from "./tools/spend.ts";
+import { LockHeldError } from "./utils/lock.ts";
+import { createLogger, type Logger } from "./utils/log.ts";
 
 const DEFAULT_PROOF = "proofs/test_ascii85_limit.py";
 const PROOF_TIMEOUT_MS = 120_000;
