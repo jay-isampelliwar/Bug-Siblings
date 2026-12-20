@@ -10,6 +10,9 @@ import {
   checkoutClean,
   commitAll,
   commitId,
+  fileAt,
+  filesOfCommit,
+  linesChangedBy,
   startCleanBranch,
 } from "../src/tools/git.ts";
 
@@ -108,6 +111,21 @@ describe("changedFiles", () => {
     writeFileSync(join(repo, "test_new.py"), "x\n");
 
     expect(changedFiles(repo, base)).toEqual(["filters.py", "test_new.py"]);
+  });
+});
+
+describe("reading an old commit", () => {
+  it("gives its files, its changed lines and the content at that time", () => {
+    writeFileSync(join(repo, "filters.py"), "a\nb\nc\nd\n");
+    commitAll(repo, "Longer");
+    writeFileSync(join(repo, "filters.py"), "a\nB\nc\nd\ne\nf\n");
+    const fix = commitAll(repo, "Fix");
+    writeFileSync(join(repo, "filters.py"), "later\n");
+    commitAll(repo, "Later");
+
+    expect(filesOfCommit(repo, fix)).toEqual(["filters.py"]);
+    expect(linesChangedBy(repo, fix, "filters.py")).toEqual([2, 5, 6]);
+    expect(fileAt(repo, fix, "filters.py")).toBe("a\nB\nc\nd\ne\nf\n");
   });
 });
 
