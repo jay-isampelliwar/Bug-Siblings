@@ -36,31 +36,24 @@ Omega saves each finished step. After a crash or a failed try, finished steps ar
 - [x] A failed try continues from the failed step
 - [x] Only one copy can run, also across containers
 
+- [x] Old pypdf code in `work/pypdf-night`, without any newer commit
+- [x] `src/tools/pytest.ts`: run tests with a time limit
+- [x] `src/tools/git.ts`: clean branch, changed files, commit
+- [x] `prove` and `safety_check` run the real `ASCII85Decode` test
+
 ## Next
 
-1. [ ] Get the old pypdf code in `work/pypdf-night` (no AI)
-2. [ ] `src/tools/pytest.ts`: run tests with a time limit, and return `passed`, `failed`, `timeout` or `error` (no AI)
-3. [ ] Write the `ASCII85Decode` test by hand, and make `prove` run it (no AI)
-4. [ ] `src/tools/git.ts`: clean folder, branch, commit (no AI)
-5. [ ] Fixer with a cheap model, and `judge` decides
-6. [ ] Hunter finds `ASCII85Decode` by itself from the old fix
-7. [ ] Lessons from mistakes
+1. [ ] `judge` runs the new test and all old tests (no AI)
+2. [ ] `open_pr` saves the fix on a local branch (no AI)
+3. [ ] Fixer with a cheap model, and `judge` decides
+4. [ ] Hunter finds `ASCII85Decode` by itself from the old fix
+5. [ ] Lessons from mistakes
 
 ## Old pypdf code
 
-Stop at commit `1aef6fbb` (Feb 27, 2026), so that the AI cannot see the real fix:
+`npm run setup:target` downloads pypdf only up to commit `1aef6fbb` (Feb 27, 2026), so the AI cannot see the real fix. It also installs the latest pypdf in a separate place for `safety_check`.
 
-```bash
-mkdir -p work && cd work
-git clone https://github.com/py-pdf/pypdf pypdf-night
-cd pypdf-night
-git checkout -B night 1aef6fbb
-git submodule update --init
-```
-
-This folder still has the newer commits inside `.git`. Before step 6, remove them or give the AI a clean copy.
-
-Use Python 3.12. One old test fails on Python 3.15 only because of changed wording.
+The test in `proofs/` fails on this old code and passes on pypdf 7.4.2.
 
 ## What counts as proof
 
@@ -75,7 +68,7 @@ This repo is public. If a bug still works in today's pypdf, do not publish it. K
 
 ## Cost
 
-- Steps 1 to 4 need no AI.
+- Only the Fixer and the Hunter need AI.
 - Use a cheap model first, and a bigger one only when it fails twice.
 - Set a spending limit on the API key.
 
@@ -84,7 +77,9 @@ This repo is public. If a bug still works in today's pypdf, do not publish it. K
 ```bash
 docker compose up -d
 docker compose exec dev npm test
-docker compose exec dev npm start
+docker compose exec dev npm start             # six fake steps
+docker compose exec dev npm run setup:target  # once, and after the container is made again
+docker compose exec dev npm run start:pypdf   # real test on pypdf
 ```
 
 Use only `@future-agi/...` packages. Never install anything from `@omega/...`; on npm that name belongs to someone else.
