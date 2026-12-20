@@ -57,7 +57,7 @@ Omega saves each finished step. After a crash or a failed try, finished steps ar
 1. It sees the old fix, the file, the failing test and its result.
 2. It answers with small edits. Plain code puts them in the file and makes the patch.
 3. `judge` decides. When it refuses, the next try also sees the refused patch and the test output.
-4. There are three tries: `fix` and `fix_2` with Haiku 5.5, then `fix_3` with Sonnet 5.5.
+4. There are three tries, `fix`, `fix_2` and `fix_3`, all with Haiku 5.5.
 
 The Fixer does not find the bug. We still tell it the file, the name and the test.
 
@@ -98,8 +98,7 @@ This repo is public. If a bug still works in today's pypdf, do not publish it. K
 ## Cost
 
 - Only the Fixer and the Hunter need AI.
-- Use a cheap model first, and a bigger one only when it fails twice.
-- One Haiku try costs about $0.002, and one Sonnet try about $0.04.
+- Use only Haiku 5.5. One try costs about $0.002.
 - All AI calls together stop at $0.50. Change it with `BUG_SIBLINGS_BUDGET_USD`.
 - The costs are kept in `.omega/spend.jsonl`. A call cut by a crash is counted with its highest cost.
 - Set a spending limit on the API key.
