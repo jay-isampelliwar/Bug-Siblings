@@ -21,21 +21,14 @@ const DEFAULT_SUSPECT: Suspect = {
   oldFixCommit: "e51d07807ffcdaf18077b9486dadb3dc05b368da",
 };
 
-const CHEAP_MODEL: Model = {
+const HAIKU: Model = {
   id: "anthropic/claude-haiku-5.5",
   inputUsdPerMillion: 0.1,
   outputUsdPerMillion: 0.5,
   maxOutputTokens: 8000,
 };
 
-const STRONG_MODEL: Model = {
-  id: "anthropic/claude-sonnet-5.5",
-  inputUsdPerMillion: 2,
-  outputUsdPerMillion: 10,
-  maxOutputTokens: 8000,
-};
-
-const FIXER_MODELS = [CHEAP_MODEL, CHEAP_MODEL, STRONG_MODEL];
+const FIXER_MODELS = [HAIKU, HAIKU, HAIKU];
 
 export interface MainEnv {
   readonly [name: string]: string | undefined;
