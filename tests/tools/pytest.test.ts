@@ -2,7 +2,7 @@ import { chmodSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { isBrokenTest, readOutcome, reportMessages, runPytest, type PytestResult } from "../src/tools/pytest.ts";
+import { isBrokenTest, readOutcome, reportMessages, runPytest, type PytestResult } from "../../src/tools/pytest.ts";
 
 const NOT_RAISED = `<testcase><failure message="Failed: DID NOT RAISE &lt;class &apos;LimitReachedError&apos;&gt;">x</failure></testcase>`;
 

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { askModel, highestCostUsd, type Model } from "../src/tools/model.ts";
-import type { SpendLedger } from "../src/tools/spend.ts";
+import { askModel, highestCostUsd, type Model } from "../../src/tools/model.ts";
+import type { SpendLedger } from "../../src/tools/spend.ts";
 
 const MODEL: Model = { id: "test/model", inputUsdPerMillion: 1, outputUsdPerMillion: 10, maxOutputTokens: 1000 };
 const QUESTION = { system: "s", prompt: "p", schema: { type: "object" } };

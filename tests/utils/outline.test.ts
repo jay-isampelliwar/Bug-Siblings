@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { definitionOf, namesAtLines, namesEndingWith, outline } from "../src/utils/outline.ts";
+import { definitionOf, namesAtLines, namesEndingWith, outline } from "../../src/utils/outline.ts";
 
 const SOURCE = `LIMIT = 1
 

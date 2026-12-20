@@ -3,8 +3,8 @@ import { chmodSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:f
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { commitAll, startCleanBranch } from "../src/tools/git.ts";
-import { judgeFix, type Verdict } from "../src/tools/judge.ts";
+import { commitAll, startCleanBranch } from "../../src/tools/git.ts";
+import { judgeFix, type Verdict } from "../../src/tools/judge.ts";
 
 const FAKE_PYTHON = `#!/bin/sh
 for arg in "$@"; do

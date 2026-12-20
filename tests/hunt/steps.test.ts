@@ -4,16 +4,13 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { InMemoryOmegaDurableTaskJournalStore } from "@future-agi/omega-core";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { addNamesakes, parseDoubt, parseFileChoice, parsePlaces } from "../src/hunt/answers.ts";
-import { isSuspect, rankOpinions } from "../src/hunt/ranking.ts";
-import { createHuntSteps } from "../src/hunt/steps.ts";
-import type { Opinion } from "../src/hunt/types.ts";
-import { runPipeline, type PipelineResult } from "../src/pipeline/run.ts";
-import { commitAll } from "../src/tools/git.ts";
-import { openLedger } from "../src/tools/spend.ts";
-import { createLogger } from "../src/utils/log.ts";
+import { createHuntSteps } from "../../src/hunt/steps.ts";
+import { runPipeline, type PipelineResult } from "../../src/pipeline/run.ts";
+import { commitAll } from "../../src/tools/git.ts";
+import { openLedger } from "../../src/tools/spend.ts";
+import { createLogger } from "../../src/utils/log.ts";
+import { FILTERS, place } from "../helpers/hunt.ts";
 
-const FILTERS = "class LZW:\n    def decode(self):\n        pass\n\nclass Other:\n    def decode(self):\n        pass\n";
 const MODEL = { id: "cheap", inputUsdPerMillion: 1, outputUsdPerMillion: 1, maxOutputTokens: 100 };
 
 let dir: string;
@@ -74,14 +71,6 @@ function hunt(answers: Readonly<Record<string, unknown>>): Promise<PipelineResul
   return runPipeline({ taskId: "hunt", journal: new InMemoryOmegaDurableTaskJournalStore(), steps, log, maxAttempts: 1 });
 }
 
-/** Creates one place as the model answers it. */
-function place(
-  name: string,
-  isProtected: boolean,
-): Record<string, unknown> {
-  return { name, protected_in_code: isProtected, note: `note about ${name}` };
-}
-
 /** Creates one second opinion as the model answers it. */
 function doubt(
   hasMistake: boolean,
@@ -123,82 +112,5 @@ describe("createHuntSteps", () => {
     expect(doubting).toContain("def decode(self):");
     expect(doubting).not.toContain("class LZW");
     expect(others.some((prompt) => prompt.includes("Test LZW.decode"))).toBe(false);
-  });
-});
-
-describe("parseFileChoice", () => {
-  it("puts files of the old fix first, and drops unknown and repeated paths", () => {
-    const text = JSON.stringify({ mistake: "m", files: ["b.py", "../.env", "a.py", "b.py"] });
-
-    expect(parseFileChoice(text, ["a.py", "tests/a.py"], ["a.py", "b.py", "c.py"]).files).toEqual(["a.py", "b.py"]);
-  });
-
-  it("refuses an answer of another shape", () => {
-    expect(() => parseFileChoice('{"files":[]}', [], [])).toThrow(/no mistake/);
-  });
-});
-
-describe("parsePlaces", () => {
-  it("drops names that are not in the code, and repeated names", () => {
-    const places = ["Other.decode", "Invented.decode", "Other.decode"].map((name) => place(name, false));
-    const found = parsePlaces(JSON.stringify({ places }), "f.py", FILTERS);
-
-    expect(found).toEqual([{ name: "Other.decode", file: "f.py", isProtected: false, note: "note about Other.decode" }]);
-  });
-});
-
-describe("addNamesakes", () => {
-  it("adds functions with the name of the fixed one that the model forgot", () => {
-    const listed = [{ name: "read", file: "f.py", isProtected: false, note: "" }];
-    const places = addNamesakes(listed, "f.py", FILTERS, ["LZW.decode", "LZW.__init__"]);
-
-    expect(places.map(({ name }) => name)).toEqual(["Other.decode", "read"]);
-  });
-
-  it("adds nothing when the model listed it", () => {
-    const listed = [{ name: "Other.decode", file: "f.py", isProtected: true, note: "" }];
-
-    expect(addNamesakes(listed, "f.py", FILTERS, ["LZW.decode"])).toEqual(listed);
-  });
-});
-
-describe("parseDoubt", () => {
-  it("refuses an answer without a clear yes or no", () => {
-    const asked = { name: "a", file: "a.py", isProtected: false, note: "" };
-
-    expect(() => parseDoubt('{"trigger":"t","confidence":"high"}', asked)).toThrow(/no trigger, growth/);
-  });
-});
-
-describe("rankOpinions", () => {
-  it("puts sure mistakes first, then by growth, and cleared places at the end", () => {
-    const opinion = (
-      name: string,
-      hasMistake: boolean,
-      confidence: Opinion["confidence"],
-      growth: number,
-    ): Opinion => ({ name, file: "a.py", hasMistake, confidence, trigger: "", growth });
-
-    const list = [
-      opinion("shrinks", false, "high", 0.5),
-      opinion("same-size", false, "low", 1),
-      opinion("grows-4", false, "high", 4),
-      opinion("grows-100", false, "low", 100),
-      opinion("unsure-mistake", true, "low", 0),
-      opinion("sure-mistake", true, "high", 0),
-    ];
-
-    const ranked = rankOpinions(list);
-
-    expect(ranked.map(({ name }) => name)).toEqual([
-      "sure-mistake",
-      "unsure-mistake",
-      "grows-100",
-      "grows-4",
-      "same-size",
-      "shrinks",
-    ]);
-
-    expect(ranked.filter(isSuspect)).toHaveLength(4);
   });
 });

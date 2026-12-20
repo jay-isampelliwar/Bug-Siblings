@@ -3,8 +3,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { main } from "../src/index.ts";
-import { chooseFixer, chosenJob } from "../src/jobs.ts";
-import { budgetUsd, nonNegativeInt } from "../src/settings.ts";
+import { nonNegativeInt } from "../src/settings.ts";
 import { acquireLock } from "../src/utils/lock.ts";
 
 let dataDir: string;
@@ -71,32 +70,5 @@ describe("main", () => {
     await expect(
       main({ BUG_SIBLINGS_DATA_DIR: join(blocker, "sub"), BUG_SIBLINGS_LOG_FILE: join(dataDir, "x.log") }),
     ).rejects.toThrow();
-  });
-});
-
-describe("budgetUsd", () => {
-  it("is 0.5 by default, and refuses a value that is not a number", () => {
-    expect(budgetUsd(undefined)).toBe(0.5);
-    expect(budgetUsd("0.1")).toBe(0.1);
-    expect(() => budgetUsd("0,1")).toThrow(/must be a number/);
-    expect(() => budgetUsd("-1")).toThrow(/must be a number/);
-  });
-});
-
-describe("chooseFixer", () => {
-  const target = { targetDir: "/repo", baseRef: "night", sourceDir: "pypdf" };
-
-  it("needs a key only when there is no ready patch", () => {
-    expect(chooseFixer({ BUG_SIBLINGS_PATCH: "x.patch" }, target, "/data").maxTries).toBe(1);
-    expect(chooseFixer({ OPENROUTER_API_KEY: "key" }, target, "/data").maxTries).toBe(3);
-    expect(() => chooseFixer({}, target, "/data")).toThrow(/OPENROUTER_API_KEY is not set/);
-  });
-});
-
-describe("chosenJob", () => {
-  it("is fix by default, and refuses an unknown job", () => {
-    expect(chosenJob(undefined)).toBe("fix");
-    expect(chosenJob("hunt")).toBe("hunt");
-    expect(() => chosenJob("hnut")).toThrow(/must be fix or hunt/);
   });
 });
