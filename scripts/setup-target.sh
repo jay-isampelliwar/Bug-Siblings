@@ -35,7 +35,7 @@ if [ ! -x "$latest_venv_dir/bin/python" ]; then
   python3 -m venv "$latest_venv_dir"
 fi
 
-"$latest_venv_dir/bin/pip" install --quiet --disable-pip-version-check --upgrade pytest pypdf
+"$latest_venv_dir/bin/pip" install --quiet --disable-pip-version-check --upgrade pytest pypdf Pillow
 
 echo "target: $("${target_git[@]}" log -1 --format='%h %ad %s' --date=short)"
 echo "security fixes in history: $("${target_git[@]}" log --oneline --grep='^SEC' | wc -l)"

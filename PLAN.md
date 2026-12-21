@@ -46,12 +46,25 @@ Omega saves each finished step. After a crash or a failed try, finished steps ar
 - [x] Sandbox for tested code: no internet, no keys, and our own files are read-only
 - [x] Spending limit in the code
 - [x] Hunter finds `ASCII85Decode` by itself from the old fix
+- [x] AI writes the failing test for a suspect, and plain code checks it
 
 ## Next
 
-1. [ ] AI writes the failing test for each suspect, and only a real failure counts
-2. [ ] Connect all parts: Hunter, test, Fixer
-3. [ ] Lessons from mistakes
+1. [ ] Connect all parts: Hunter, test writer, Fixer, judge
+2. [ ] The test should also catch a weak fix, such as a size check after decoding
+3. [ ] Tests should use the public API, so that they also load on the latest release
+4. [ ] Lessons from mistakes
+
+## How the test writer works
+
+1. It takes the top suspect of a saved hunt, or the one in `BUG_SIBLINGS_SUSPECT`.
+2. AI sees the old fix with its test, the suspect code, and the input from the Hunter.
+3. Plain code refuses the test when it does not use the suspect, or replaces library code with fake code.
+4. The test must fail on the old code. A broken test, such as a wrong import, does not count.
+5. It also runs on the latest release. If it passes there, the bug was real and was fixed later.
+6. There are three tries, and each one sees why the one before was refused.
+
+The test is saved in `.omega/proofs/`, which is not in git, because a suspect can be a bug that is still open.
 
 ## How the Hunter works
 
@@ -77,6 +90,8 @@ The Fixer is not connected to the Hunter yet. We still tell it the file, the nam
 **The verdict is only as good as the test.** At first the test only asked for `LimitReachedError`. In 3 of 5 runs the AI checked the size after decoding, and `judge` accepted it. That fix used 1.77 GB of memory before it refused. Now the test also measures memory, and the next 6 of 6 runs checked the size first.
 
 **Ask AI for facts, not for decisions.** The Hunter first cleared `ASCII85Decode` with a wrong fact, that the output is always smaller. On the second look it found that `z` becomes 4 bytes, but called it harmless. Now it only tells how much the input can grow, and plain code decides. It gives two numbers, the bytes added once and the bytes for each input byte, so that a fixed header is not counted as growth.
+
+**A test can lie too.** One test replaced a library function with a fake one that raised its own error. It failed, but it showed nothing about the real code. Now plain code refuses such tests.
 
 We changed the Hunter while looking at this one example. With the final version it found `ASCII85Decode` in 3 of 3 runs, at places 1, 8 and 5 of the list. It also ran on another kind of old fix, but those suspects are not tested.
 
@@ -114,6 +129,7 @@ This repo is public. Do not write names of untested suspects here. If a bug stil
 
 - Only the Fixer and the Hunter need AI.
 - Use only Haiku 5.5. One try costs about $0.002, and one hunt about $0.02 to $0.04.
+- One test-writer try costs about $0.001 to $0.002.
 - All AI calls together stop at $0.50. Change it with `BUG_SIBLINGS_BUDGET_USD`.
 - The costs are kept in `.omega/spend.jsonl`. A call cut by a crash is counted with its highest cost.
 - Set a spending limit on the API key.
@@ -127,6 +143,7 @@ docker compose exec dev npm start             # six fake steps
 docker compose exec dev npm run setup:target  # once, and after the container is made again
 docker compose exec dev npm run start:pypdf   # real test on pypdf with the ready patch, free
 docker compose exec dev npm run start:hunter  # AI looks for suspects
+docker compose exec dev npm run start:prover  # AI writes a test for the top suspect
 docker compose exec dev npm run start:fixer   # same, but AI writes the patch
 ```
 
@@ -144,6 +161,7 @@ Use only `@future-agi/...` packages. Never install anything from `@omega/...`; o
 |---|---|
 | `src/` | Entry point, settings and job choice |
 | `src/hunt/` | Finds suspects from an old fix |
+| `src/prove/` | AI writes a test for a suspect |
 | `src/fix/` | Proves, fixes and judges one bug |
 | `src/pipeline/` | Runs the steps, and continues after a crash |
 | `src/tools/` | Things that touch the outside: git, pytest, AI, sandbox |

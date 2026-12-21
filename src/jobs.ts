@@ -8,14 +8,18 @@ import { createSteps } from "./fix/steps.ts";
 import type { Fixer, Suspect } from "./fix/types.ts";
 import { createHuntSteps } from "./hunt/steps.ts";
 import { DEFAULT_STEP_DELAY_MS } from "./pipeline/fake-steps.ts";
+import { createTestWriterSteps } from "./prove/steps.ts";
+import { loadProofTarget } from "./prove/suspects.ts";
 import { budgetUsd, nonNegativeInt, targetSettings, type MainEnv } from "./settings.ts";
 import type { Model, ModelClient } from "./tools/model.ts";
 import { openLedger } from "./tools/spend.ts";
+import { DEFAULT_TASK_ID } from "./pipeline/start.ts";
 import type { Logger } from "./utils/log.ts";
 
 const DEFAULT_OLD_FIX = "e51d07807ffcdaf18077b9486dadb3dc05b368da";
 export const DEFAULT_HUNT_TASK_ID = "commit-e51d0780/hunt";
-const JOBS = ["fix", "hunt"] as const;
+const JOBS = ["fix", "hunt", "prove"] as const;
+const TEST_WRITER_TRIES = 3;
 
 type Job = (typeof JOBS)[number];
 
@@ -69,25 +73,41 @@ export function chooseFixer(
   });
 }
 
+/** Returns the task id of a job when none is given. */
+export function defaultTaskId(
+  job: Job,
+  env: MainEnv,
+): string {
+  if (job === "hunt") {
+    return DEFAULT_HUNT_TASK_ID;
+  }
+
+  if (job === "prove") {
+    return `${env.BUG_SIBLINGS_HUNT_TASK_ID || DEFAULT_HUNT_TASK_ID}/prove/${env.BUG_SIBLINGS_SUSPECT || "top"}`;
+  }
+
+  return DEFAULT_TASK_ID;
+}
+
 /** Reads which job to run, and throws for an unknown one. */
 export function chosenJob(value: string | undefined): Job {
   const job = JOBS.find((name) => name === (value || "fix"));
 
   if (job === undefined) {
-    throw new Error(`BUG_SIBLINGS_JOB must be ${JOBS.join(" or ")}, not "${value}"`);
+    throw new Error(`BUG_SIBLINGS_JOB must be ${JOBS.join(", ")}, not "${value}"`);
   }
 
   return job;
 }
 
 /** Creates the steps of the chosen job, or nothing when no target repository is given. */
-export function chooseSteps(
+export async function chooseSteps(
   env: MainEnv,
   job: Job,
   taskId: string,
   dataDir: string,
   log: Logger,
-): OmegaDurableTaskStepDefinition[] | undefined {
+): Promise<OmegaDurableTaskStepDefinition[] | undefined> {
   const target = targetSettings(env);
 
   if (target === null) {
@@ -103,6 +123,22 @@ export function chooseSteps(
       baseRef: target.baseRef,
       sourceDir: target.sourceDir,
       oldFixCommit: env.BUG_SIBLINGS_OLD_FIX || DEFAULT_OLD_FIX,
+    });
+  }
+
+  if (job === "prove") {
+    const oldFixCommit = env.BUG_SIBLINGS_OLD_FIX || DEFAULT_OLD_FIX;
+    const huntTaskId = env.BUG_SIBLINGS_HUNT_TASK_ID || DEFAULT_HUNT_TASK_ID;
+
+    return createTestWriterSteps({
+      ...target,
+      log,
+      client: modelClient(env, dataDir),
+      model: HAIKU,
+      maxTries: TEST_WRITER_TRIES,
+      target: await loadProofTarget(dataDir, huntTaskId, oldFixCommit, env.BUG_SIBLINGS_SUSPECT),
+      repoDir: target.targetDir,
+      proofDir: join(dataDir, "proofs", taskId.replaceAll("/", "-")),
     });
   }
 

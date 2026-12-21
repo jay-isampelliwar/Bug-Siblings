@@ -1,9 +1,9 @@
 /** Entry point that starts or restarts the night run. */
 
 import { join } from "node:path";
-import { chooseSteps, chosenJob, DEFAULT_HUNT_TASK_ID } from "./jobs.ts";
+import { chooseSteps, chosenJob, defaultTaskId } from "./jobs.ts";
 import { DEFAULT_STEP_DELAY_MS } from "./pipeline/fake-steps.ts";
-import { DEFAULT_TASK_ID, startPipeline } from "./pipeline/start.ts";
+import { startPipeline } from "./pipeline/start.ts";
 import { nonNegativeInt, type MainEnv } from "./settings.ts";
 import { LockHeldError } from "./utils/lock.ts";
 import { createLogger } from "./utils/log.ts";
@@ -14,8 +14,8 @@ export async function main(env: MainEnv = process.env): Promise<number> {
   const log = createLogger({ file: env.BUG_SIBLINGS_LOG_FILE || join(dataDir, "pipeline.log") });
   const stepDelayMs = nonNegativeInt(env.BUG_SIBLINGS_STEP_DELAY_MS, DEFAULT_STEP_DELAY_MS);
   const job = chosenJob(env.BUG_SIBLINGS_JOB);
-  const taskId = env.BUG_SIBLINGS_TASK_ID || (job === "hunt" ? DEFAULT_HUNT_TASK_ID : DEFAULT_TASK_ID);
-  const steps = chooseSteps(env, job, taskId, dataDir, log);
+  const taskId = env.BUG_SIBLINGS_TASK_ID || defaultTaskId(job, env);
+  const steps = await chooseSteps(env, job, taskId, dataDir, log);
 
   try {
     const result = await startPipeline({
