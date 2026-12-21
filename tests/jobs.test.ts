@@ -15,6 +15,6 @@ describe("chosenJob", () => {
   it("is fix by default, and refuses an unknown job", () => {
     expect(chosenJob(undefined)).toBe("fix");
     expect(chosenJob("hunt")).toBe("hunt");
-    expect(() => chosenJob("hnut")).toThrow(/must be fix or hunt/);
+    expect(() => chosenJob("hnut")).toThrow(/must be fix, hunt, prove/);
   });
 });
