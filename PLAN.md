@@ -130,7 +130,7 @@ This repo is public. Do not write names of untested suspects here. If a bug stil
 - Only the Fixer and the Hunter need AI.
 - Use only Haiku 5.5. One try costs about $0.002, and one hunt about $0.02 to $0.04.
 - One test-writer try costs about $0.001 to $0.002.
-- All AI calls together stop at $0.50. Change it with `BUG_SIBLINGS_BUDGET_USD`.
+- All AI calls together stop at $1.00. Change it with `BUG_SIBLINGS_BUDGET_USD`.
 - The costs are kept in `.omega/spend.jsonl`. A call cut by a crash is counted with its highest cost.
 - Set a spending limit on the API key.
 

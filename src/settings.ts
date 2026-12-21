@@ -7,7 +7,7 @@ const DEFAULT_PROOF = "proofs/test_ascii85_limit.py";
 const PROOF_TIMEOUT_MS = 120_000;
 const OLD_TESTS = ["-m", "not enable_socket and not slow", "tests"];
 const OLD_TESTS_TIMEOUT_MS = 600_000;
-const DEFAULT_BUDGET_USD = 0.5;
+const DEFAULT_BUDGET_USD = 1;
 
 export interface MainEnv {
   readonly [name: string]: string | undefined;
