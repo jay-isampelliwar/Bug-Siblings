@@ -76,7 +76,7 @@ The Fixer is not connected to the Hunter yet. We still tell it the file, the nam
 
 **The verdict is only as good as the test.** At first the test only asked for `LimitReachedError`. In 3 of 5 runs the AI checked the size after decoding, and `judge` accepted it. That fix used 1.77 GB of memory before it refused. Now the test also measures memory, and the next 6 of 6 runs checked the size first.
 
-**Ask AI for facts, not for decisions.** The Hunter first cleared `ASCII85Decode` with a wrong fact, that the output is always smaller. On the second look it found that `z` becomes 4 bytes, but called it harmless. Now it only tells how much the input can grow, and plain code decides.
+**Ask AI for facts, not for decisions.** The Hunter first cleared `ASCII85Decode` with a wrong fact, that the output is always smaller. On the second look it found that `z` becomes 4 bytes, but called it harmless. Now it only tells how much the input can grow, and plain code decides. It gives two numbers, the bytes added once and the bytes for each input byte, so that a fixed header is not counted as growth.
 
 We changed the Hunter while looking at this one example. With the final version it found `ASCII85Decode` in 3 of 3 runs, at places 1, 8 and 5 of the list. It also ran on another kind of old fix, but those suspects are not tested.
 
