@@ -1,7 +1,7 @@
 /** Reads a suspect from a hunt that was saved in the journal. */
 
 import { join } from "node:path";
-import { SqliteOmegaDurableTaskJournalStore } from "@future-agi/omega-core";
+import { SqliteOmegaDurableTaskJournalStore, type JsonValue } from "@future-agi/omega-core";
 import { isSuspect } from "../hunt/ranking.ts";
 import type { Opinion } from "../hunt/types.ts";
 import type { ProofTarget } from "./types.ts";
@@ -23,6 +23,32 @@ export function pickSuspect(
   return picked;
 }
 
+/** Reads the mistake and the ranked opinions from the saved steps of a hunt, or throws when it is not finished. */
+export function huntResults(
+  saved: ReadonlyMap<string, JsonValue>,
+  huntTaskId: string,
+): { mistake: string; opinions: Opinion[] } {
+  const { opinions } = (saved.get("doubt_places") ?? {}) as { opinions?: Opinion[] };
+  const { mistake } = (saved.get("choose_files") ?? {}) as { mistake?: string };
+
+  if (opinions === undefined || mistake === undefined) {
+    throw new Error(`the hunt ${huntTaskId} is not finished, run npm run start:hunter first`);
+  }
+
+  return { mistake, opinions };
+}
+
+/** Returns all suspects of a finished hunt as targets to prove, best first. */
+export function proofTargets(
+  saved: ReadonlyMap<string, JsonValue>,
+  huntTaskId: string,
+  oldFixCommit: string,
+): ProofTarget[] {
+  const { mistake, opinions } = huntResults(saved, huntTaskId);
+
+  return opinions.filter(isSuspect).map(({ name, file, trigger }) => ({ name, file, trigger, mistake, oldFixCommit }));
+}
+
 /** Reads the hunt of a task from the journal, and returns the suspect to prove. */
 export async function loadProofTarget(
   dataDir: string,
@@ -34,14 +60,9 @@ export async function loadProofTarget(
 
   try {
     const records = await journal.list({ taskId: huntTaskId });
-    const saved = new Map(records.filter((record) => record.status === "succeeded").map((r) => [r.stepId, r.result]));
-    const { opinions } = (saved.get("doubt_places") ?? {}) as { opinions?: Opinion[] };
-    const { mistake } = (saved.get("choose_files") ?? {}) as { mistake?: string };
-
-    if (opinions === undefined || mistake === undefined) {
-      throw new Error(`the hunt ${huntTaskId} is not finished, run npm run start:hunter first`);
-    }
-
+    const succeeded = records.filter((record) => record.status === "succeeded");
+    const saved = new Map(succeeded.map((record) => [record.stepId, record.result ?? null]));
+    const { mistake, opinions } = huntResults(saved, huntTaskId);
     const { name: picked, file, trigger } = pickSuspect(opinions, name);
 
     return { name: picked, file, trigger, mistake, oldFixCommit };
