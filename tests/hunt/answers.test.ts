@@ -1,5 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { addNamesakes, parseDoubt, parseFileChoice, parsePlaces } from "../../src/hunt/answers.ts";
+import { isSuspect } from "../../src/hunt/ranking.ts";
+import type { Opinion } from "../../src/hunt/types.ts";
 import { FILTERS, place } from "../helpers/hunt.ts";
 
 describe("parseFileChoice", () => {
@@ -39,9 +41,38 @@ describe("addNamesakes", () => {
 });
 
 describe("parseDoubt", () => {
-  it("refuses an answer without a clear yes or no", () => {
-    const asked = { name: "a", file: "a.py", isProtected: false, note: "" };
+  const asked = { name: "a", file: "a.py", isProtected: false, note: "" };
 
-    expect(() => parseDoubt('{"trigger":"t","confidence":"high"}', asked)).toThrow(/no trigger, growth/);
+  /** Reads an answer with the given sizes. */
+  function withSizes(
+    fixedBytes: number,
+    bytesPerInputByte: number,
+  ): Opinion {
+    const answer = {
+      trigger: "t",
+      fixed_bytes: fixedBytes,
+      bytes_per_input_byte: bytesPerInputByte,
+      has_mistake: false,
+      confidence: "high",
+    };
+
+    return parseDoubt(JSON.stringify(answer), asked);
+  }
+
+  it("does not count a fixed header as growth", () => {
+    const header = withSizes(108, 1);
+
+    expect(header.growth).toBeCloseTo(1.000108);
+    expect(isSuspect(header)).toBe(false);
+  });
+
+  it("counts growth for each input byte", () => {
+    expect(withSizes(0, 4).growth).toBe(4);
+    expect(isSuspect(withSizes(0, 4))).toBe(true);
+    expect(withSizes(0, 0.5).growth).toBe(0.5);
+  });
+
+  it("refuses an answer without a clear yes or no", () => {
+    expect(() => parseDoubt('{"trigger":"t","confidence":"high"}', asked)).toThrow(/no trigger, sizes/);
   });
 });

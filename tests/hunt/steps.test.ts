@@ -74,9 +74,11 @@ function hunt(answers: Readonly<Record<string, unknown>>): Promise<PipelineResul
 /** Creates one second opinion as the model answers it. */
 function doubt(
   hasMistake: boolean,
-  growth: number,
+  bytesPerInputByte: number,
 ): Record<string, unknown> {
-  return { trigger: "t", growth, has_mistake: hasMistake, confidence: "high" };
+  const sizes = { fixed_bytes: 0, bytes_per_input_byte: bytesPerInputByte };
+
+  return { trigger: "t", ...sizes, has_mistake: hasMistake, confidence: "high" };
 }
 
 const ANSWERS = {

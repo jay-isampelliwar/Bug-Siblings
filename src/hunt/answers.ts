@@ -5,6 +5,8 @@ import { MAX_FILES } from "./prompts.ts";
 import { fixedNames } from "./sources.ts";
 import { CONFIDENCES, type FileChoice, type Opinion, type Place } from "./types.ts";
 
+const LARGE_INPUT_BYTES = 1_000_000;
+
 /** Reads the files to search; files of the old fix come first, and unknown paths are dropped. */
 export function parseFileChoice(
   text: string,
@@ -58,23 +60,34 @@ export function addNamesakes(
   return [...missing, ...listed];
 }
 
+/** Returns how many times an input of one megabyte grows, so that a fixed header does not count as growth. */
+export function growthOfLargeInput(
+  fixedBytes: number,
+  bytesPerInputByte: number,
+): number {
+  return (fixedBytes + bytesPerInputByte * LARGE_INPUT_BYTES) / LARGE_INPUT_BYTES;
+}
+
 /** Reads the second opinion about one place. */
 export function parseDoubt(
   text: string,
   place: Place,
 ): Opinion {
   const answer = JSON.parse(text) as Readonly<Record<string, unknown>>;
-  const { trigger, growth, has_mistake: hasMistake } = answer;
+  const { trigger, fixed_bytes: fixedBytes, bytes_per_input_byte: perByte, has_mistake: hasMistake } = answer;
   const confidence = CONFIDENCES.find((name) => name === answer.confidence);
 
   if (
     typeof trigger !== "string" ||
-    typeof growth !== "number" ||
+    typeof fixedBytes !== "number" ||
+    typeof perByte !== "number" ||
     typeof hasMistake !== "boolean" ||
     confidence === undefined
   ) {
-    throw new Error("the answer has no trigger, growth, has_mistake or confidence");
+    throw new Error("the answer has no trigger, sizes, has_mistake or confidence");
   }
+
+  const growth = growthOfLargeInput(fixedBytes, perByte);
 
   return { name: place.name, file: place.file, hasMistake, confidence, trigger, growth };
 }
