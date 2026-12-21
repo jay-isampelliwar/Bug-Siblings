@@ -33,8 +33,10 @@ Try to find an input that shows the mistake in this function:
 2. Build the worst input that you can, and follow the code with it.
 3. Compare what goes in with what comes out or what is used.
 
-growth is the biggest size that comes out or stays in memory, divided by the size of the input, for the worst input.
-Give the number that follows from the rules, also when you think that it is harmless. Use 0 when size has no meaning here.
+Describe the size that comes out or stays in memory for the worst input with two numbers:
+- fixed_bytes: bytes that are added once, whatever the size of the input, such as a header.
+- bytes_per_input_byte: how many bytes each further input byte gives, for the worst input.
+Give the numbers that follow from the rules, also when you think that it is harmless. Use 0 for both when size has no meaning here.
 
 Set has_mistake to true only when you found such an input, and describe the input in trigger with numbers.
 Set it to false when every input is harmless, and say in trigger which worst input you tried.
@@ -68,10 +70,11 @@ export const DOUBT_SCHEMA = {
   type: "object",
   properties: {
     trigger: { type: "string" },
-    growth: { type: "number" },
+    fixed_bytes: { type: "number" },
+    bytes_per_input_byte: { type: "number" },
     has_mistake: { type: "boolean" },
     confidence: { type: "string", enum: CONFIDENCES },
   },
-  required: ["trigger", "growth", "has_mistake", "confidence"],
+  required: ["trigger", "fixed_bytes", "bytes_per_input_byte", "has_mistake", "confidence"],
   additionalProperties: false,
 };
