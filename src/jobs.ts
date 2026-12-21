@@ -16,12 +16,13 @@ import { openLedger } from "./tools/spend.ts";
 import { DEFAULT_TASK_ID } from "./pipeline/start.ts";
 import type { Logger } from "./utils/log.ts";
 
-const DEFAULT_OLD_FIX = "e51d07807ffcdaf18077b9486dadb3dc05b368da";
+export const DEFAULT_OLD_FIX = "e51d07807ffcdaf18077b9486dadb3dc05b368da";
 export const DEFAULT_HUNT_TASK_ID = "commit-e51d0780/hunt";
-const JOBS = ["fix", "hunt", "prove"] as const;
-const TEST_WRITER_TRIES = 3;
+export const DEFAULT_RUN_ID = "commit-e51d0780";
+const JOBS = ["fix", "hunt", "prove", "night"] as const;
+export const TEST_WRITER_TRIES = 3;
 
-type Job = (typeof JOBS)[number];
+export type Job = (typeof JOBS)[number];
 
 const DEFAULT_SUSPECT: Suspect = {
   name: "ASCII85Decode",
@@ -29,17 +30,17 @@ const DEFAULT_SUSPECT: Suspect = {
   oldFixCommit: DEFAULT_OLD_FIX,
 };
 
-const HAIKU: Model = {
+export const HAIKU: Model = {
   id: "anthropic/claude-haiku-5.5",
   inputUsdPerMillion: 0.1,
   outputUsdPerMillion: 0.5,
   maxOutputTokens: 8000,
 };
 
-const FIXER_MODELS = [HAIKU, HAIKU, HAIKU];
+export const FIXER_MODELS = [HAIKU, HAIKU, HAIKU];
 
 /** Returns the client for AI calls with its spending limit, and throws when there is no key. */
-function modelClient(
+export function modelClient(
   env: MainEnv,
   dataDir: string,
 ): ModelClient {
@@ -82,6 +83,10 @@ export function defaultTaskId(
     return DEFAULT_HUNT_TASK_ID;
   }
 
+  if (job === "night") {
+    return DEFAULT_RUN_ID;
+  }
+
   if (job === "prove") {
     return `${env.BUG_SIBLINGS_HUNT_TASK_ID || DEFAULT_HUNT_TASK_ID}/prove/${env.BUG_SIBLINGS_SUSPECT || "top"}`;
   }
@@ -103,7 +108,7 @@ export function chosenJob(value: string | undefined): Job {
 /** Creates the steps of the chosen job, or nothing when no target repository is given. */
 export async function chooseSteps(
   env: MainEnv,
-  job: Job,
+  job: Exclude<Job, "night">,
   taskId: string,
   dataDir: string,
   log: Logger,

@@ -47,13 +47,22 @@ Omega saves each finished step. After a crash or a failed try, finished steps ar
 - [x] Spending limit in the code
 - [x] Hunter finds `ASCII85Decode` by itself from the old fix
 - [x] AI writes the failing test for a suspect, and plain code checks it
+- [x] One night run connects all parts: Hunter, test writer, Fixer, judge
 
 ## Next
 
-1. [ ] Connect all parts: Hunter, test writer, Fixer, judge
-2. [ ] The test should also catch a weak fix, such as a size check after decoding
-3. [ ] Tests should use the public API, so that they also load on the latest release
-4. [ ] Lessons from mistakes
+1. [ ] The test should also catch a weak fix, such as a size check after decoding
+2. [ ] Tests should use the public API, so that they also load on the latest release
+3. [ ] Lessons from mistakes
+
+## How the night run works
+
+1. `hunt`: the Hunter finds the suspects of the old fix.
+2. `prove`: the test writer proves the top suspect with a failing test.
+3. The fix starts only when that test passes on the latest release. Otherwise the bug may still be open, so it is held for a private report.
+4. `fix`: the Fixer writes the patch, and `judge` gives the verdict.
+
+Each part is its own saved task: `<run>/hunt`, `<run>/prove/<name>` and `<run>/fix/<name>`. After a crash, finished parts are not run again. `BUG_SIBLINGS_MAX_SUSPECTS` sets how many suspects are proved, 1 by default.
 
 ## How the test writer works
 
@@ -83,7 +92,7 @@ A suspect is only an opinion. Many suspects are wrong, and only a failing test c
 3. `judge` decides. When it refuses, the next try also sees the refused patch and the test output.
 4. There are three tries, `fix`, `fix_2` and `fix_3`, all with Haiku 5.5.
 
-The Fixer is not connected to the Hunter yet. We still tell it the file, the name and the test.
+In the night run, the Fixer gets the file, the name and the test from the Hunter and the test writer.
 
 ## What we learned
 
@@ -92,6 +101,8 @@ The Fixer is not connected to the Hunter yet. We still tell it the file, the nam
 **Ask AI for facts, not for decisions.** The Hunter first cleared `ASCII85Decode` with a wrong fact, that the output is always smaller. On the second look it found that `z` becomes 4 bytes, but called it harmless. Now it only tells how much the input can grow, and plain code decides. It gives two numbers, the bytes added once and the bytes for each input byte, so that a fixed header is not counted as growth.
 
 **A test can lie too.** One test replaced a library function with a fake one that raised its own error. It failed, but it showed nothing about the real code. Now plain code refuses such tests.
+
+**A weak test lets a weak fix pass.** In 3 of 3 night runs, the Hunter, the test writer and the Fixer worked by themselves, and `judge` accepted the fix. But 2 of the 3 fixes check the size after decoding, because the AI-written test only asks for `LimitReachedError`. This is the next thing to fix.
 
 We changed the Hunter while looking at this one example. With the final version it found `ASCII85Decode` in 3 of 3 runs, at places 1, 8 and 5 of the list. It also ran on another kind of old fix, but those suspects are not tested.
 
@@ -130,6 +141,7 @@ This repo is public. Do not write names of untested suspects here. If a bug stil
 - Only the Fixer and the Hunter need AI.
 - Use only Haiku 5.5. One try costs about $0.002, and one hunt about $0.02 to $0.04.
 - One test-writer try costs about $0.001 to $0.002.
+- One night run costs about $0.03.
 - All AI calls together stop at $1.00. Change it with `BUG_SIBLINGS_BUDGET_USD`.
 - The costs are kept in `.omega/spend.jsonl`. A call cut by a crash is counted with its highest cost.
 - Set a spending limit on the API key.
@@ -145,6 +157,7 @@ docker compose exec dev npm run start:pypdf   # real test on pypdf with the read
 docker compose exec dev npm run start:hunter  # AI looks for suspects
 docker compose exec dev npm run start:prover  # AI writes a test for the top suspect
 docker compose exec dev npm run start:fixer   # same, but AI writes the patch
+docker compose exec dev npm run start:night   # all parts in one run, about $0.03
 ```
 
 A finished task is not run again. To run it once more, give it a new name:
@@ -162,6 +175,7 @@ Use only `@future-agi/...` packages. Never install anything from `@omega/...`; o
 | `src/` | Entry point, settings and job choice |
 | `src/hunt/` | Finds suspects from an old fix |
 | `src/prove/` | AI writes a test for a suspect |
+| `src/night/` | Connects all parts in one run |
 | `src/fix/` | Proves, fixes and judges one bug |
 | `src/pipeline/` | Runs the steps, and continues after a crash |
 | `src/tools/` | Things that touch the outside: git, pytest, AI, sandbox |

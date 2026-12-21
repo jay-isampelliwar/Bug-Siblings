@@ -2,7 +2,11 @@
 
 import { mkdirSync } from "node:fs";
 import { join } from "node:path";
-import { SqliteOmegaDurableTaskJournalStore, type OmegaDurableTaskStepDefinition } from "@future-agi/omega-core";
+import {
+  SqliteOmegaDurableTaskJournalStore,
+  type OmegaDurableTaskJournalStore,
+  type OmegaDurableTaskStepDefinition,
+} from "@future-agi/omega-core";
 import { acquireLock } from "../utils/lock.ts";
 import { createLogger, type Logger } from "../utils/log.ts";
 import { createFakeSteps, type Sleep } from "./fake-steps.ts";
@@ -21,37 +25,45 @@ export interface StartPipelineOptions {
   readonly retryDelayMs?: number;
 }
 
-/** Takes the lock, opens the journal, runs or recovers the task, then frees both. */
-export async function startPipeline(options: StartPipelineOptions): Promise<PipelineResult> {
-  const log = options.log ?? createLogger();
-  const taskId = options.taskId ?? DEFAULT_TASK_ID;
+/** Takes the lock and opens the journal, does the work, then frees both. */
+export async function withLockAndJournal<T>(
+  dataDir: string,
+  log: Logger,
+  work: (journal: OmegaDurableTaskJournalStore) => Promise<T>,
+): Promise<T> {
+  mkdirSync(dataDir, { recursive: true });
 
-  mkdirSync(options.dataDir, { recursive: true });
-
-  const lock = acquireLock(join(options.dataDir, "pipeline.lock"));
+  const lock = acquireLock(join(dataDir, "pipeline.lock"));
 
   try {
     log.info("lock_acquired", { pid: process.pid });
 
-    const journal = await SqliteOmegaDurableTaskJournalStore.open(join(options.dataDir, "journal.sqlite"));
+    const journal = await SqliteOmegaDurableTaskJournalStore.open(join(dataDir, "journal.sqlite"));
 
     try {
-      const steps =
-        options.steps ?? createFakeSteps({ log, delayMs: options.stepDelayMs, sleep: options.sleep });
-
-      return await runPipeline({
-        taskId,
-        journal,
-        steps,
-        log,
-        maxAttempts: options.maxAttempts,
-        retryDelayMs: options.retryDelayMs,
-        sleep: options.sleep,
-      });
+      return await work(journal);
     } finally {
       journal.close();
     }
   } finally {
     lock.release();
   }
+}
+
+/** Takes the lock, opens the journal, runs or recovers the task, then frees both. */
+export async function startPipeline(options: StartPipelineOptions): Promise<PipelineResult> {
+  const log = options.log ?? createLogger();
+  const steps = options.steps ?? createFakeSteps({ log, delayMs: options.stepDelayMs, sleep: options.sleep });
+
+  return withLockAndJournal(options.dataDir, log, (journal) =>
+    runPipeline({
+      taskId: options.taskId ?? DEFAULT_TASK_ID,
+      journal,
+      steps,
+      log,
+      maxAttempts: options.maxAttempts,
+      retryDelayMs: options.retryDelayMs,
+      sleep: options.sleep,
+    }),
+  );
 }
