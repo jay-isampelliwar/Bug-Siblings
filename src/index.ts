@@ -2,6 +2,7 @@
 
 import { join } from "node:path";
 import { chooseSteps, chosenJob, defaultTaskId } from "./jobs.ts";
+import { startNight } from "./night/start.ts";
 import { DEFAULT_STEP_DELAY_MS } from "./pipeline/fake-steps.ts";
 import { startPipeline } from "./pipeline/start.ts";
 import { nonNegativeInt, type MainEnv } from "./settings.ts";
@@ -15,9 +16,16 @@ export async function main(env: MainEnv = process.env): Promise<number> {
   const stepDelayMs = nonNegativeInt(env.BUG_SIBLINGS_STEP_DELAY_MS, DEFAULT_STEP_DELAY_MS);
   const job = chosenJob(env.BUG_SIBLINGS_JOB);
   const taskId = env.BUG_SIBLINGS_TASK_ID || defaultTaskId(job, env);
-  const steps = await chooseSteps(env, job, taskId, dataDir, log);
 
   try {
+    if (job === "night") {
+      const night = await startNight(env, dataDir, log);
+      log.info("run_end", { outcome: night.outcome });
+
+      return night.outcome === "failed" ? 1 : 0;
+    }
+
+    const steps = await chooseSteps(env, job, taskId, dataDir, log);
     const result = await startPipeline({
       dataDir,
       log,
