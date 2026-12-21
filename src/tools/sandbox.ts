@@ -1,8 +1,10 @@
-/** Bubblewrap sandbox for code that we do not trust, such as a fix written by AI. */
+/** Bubblewrap sandbox for code that we do not trust, such as a fix or a test written by AI. */
 
 import { existsSync, statSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+
+const MEMORY_LIMIT_KB = 3_000_000;
 
 export interface Sandbox {
   readonly writableRepo: string;
@@ -18,7 +20,7 @@ function hide(path: string): string[] {
   return statSync(path).isDirectory() ? ["--tmpfs", path] : ["--ro-bind", "/dev/null", path];
 }
 
-/** Returns the command that runs another one without internet, where only the repository and /tmp can change. */
+/** Returns the command that runs another one without internet and with 3 GB of memory, where only the repository and /tmp can change. */
 export function sandboxed(
   command: readonly string[],
   cwd: string,
@@ -41,6 +43,7 @@ export function sandboxed(
     ...["--ro-bind", gitDir, gitDir],
     ...hidden.flatMap(hide),
     ...["--chdir", cwd],
+    ...["sh", "-c", `ulimit -v ${MEMORY_LIMIT_KB} && exec "$@"`, "sh"],
     ...command,
   ];
 }

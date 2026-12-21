@@ -42,6 +42,12 @@ describe.skipIf(!hasBubblewrap)("sandboxed", () => {
     expect(run("echo x > ../judge.ts || echo no")).toBe("no");
   });
 
+  it("stops code that takes more than 3 GB of memory", () => {
+    const script = "try { Buffer.alloc(4 * 1024 ** 3); console.log('took 4 GB') } catch { console.log('refused') }";
+
+    expect(run(`"${process.execPath}" -e "${script}"`)).toBe("refused");
+  });
+
   it("has no internet", () => {
     const script = `require("net").connect(443, "1.1.1.1").on("error", (error) => console.log(error.code))`;
 
