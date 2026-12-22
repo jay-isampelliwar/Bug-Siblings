@@ -2,7 +2,7 @@
 
 import { CONFIDENCES, type Opinion } from "./types.ts";
 
-const HARMLESS_GROWTH = 1.1;
+export const HARMLESS_GROWTH = 1.1;
 
 /** Tells if a place may never end; older saved opinions have no answer, and count as ending. */
 function neverEnds(opinion: Opinion): boolean {

@@ -4,7 +4,7 @@ import { changedFiles, checkoutClean } from "./git.ts";
 import { runPytest } from "./pytest.ts";
 import type { Sandbox } from "./sandbox.ts";
 
-const MEMORY_BUG_MIN_BYTES = 50_000_000;
+export const MEMORY_BUG_MIN_BYTES = 50_000_000;
 const MAX_MEMORY_SHARE = 0.5;
 
 export interface JudgeOptions {

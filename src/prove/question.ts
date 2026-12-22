@@ -1,6 +1,7 @@
 /** The question that asks an AI model for a test that proves one suspect. */
 
 import { section } from "../utils/text.ts";
+import { proofRule } from "./kinds.ts";
 import type { ProofTarget, RefusedTest } from "./types.ts";
 
 const SYSTEM_PROMPT = `You write one pytest file that proves a bug in a Python library.
@@ -47,6 +48,7 @@ export function buildTestQuestion(
     section("old_fix", oldFix),
     section("suspect_code", code),
     section("possible_input", target.trigger),
+    section("what_counts_as_proof", proofRule(target.kind)),
     ...earlier,
     `Write the test for ${target.name} in ${target.file}.`,
   ];

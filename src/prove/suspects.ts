@@ -4,6 +4,7 @@ import { join } from "node:path";
 import { SqliteOmegaDurableTaskJournalStore, type JsonValue } from "@future-agi/omega-core";
 import { isSuspect } from "../hunt/ranking.ts";
 import type { Opinion } from "../hunt/types.ts";
+import { mistakeKind } from "./kinds.ts";
 import type { ProofTarget } from "./types.ts";
 
 /** Returns the chosen suspect of a saved hunt, or the top one when no name is given. */
@@ -21,6 +22,11 @@ export function pickSuspect(
   }
 
   return picked;
+}
+
+/** Returns the parts of an opinion that the test writer needs. */
+function pickFields(opinion: Opinion): Pick<ProofTarget, "name" | "file" | "trigger"> {
+  return { name: opinion.name, file: opinion.file, trigger: opinion.trigger };
 }
 
 /** Reads the mistake and the ranked opinions from the saved steps of a hunt, or throws when it is not finished. */
@@ -46,7 +52,9 @@ export function proofTargets(
 ): ProofTarget[] {
   const { mistake, opinions } = huntResults(saved, huntTaskId);
 
-  return opinions.filter(isSuspect).map(({ name, file, trigger }) => ({ name, file, trigger, mistake, oldFixCommit }));
+  return opinions
+    .filter(isSuspect)
+    .map((opinion) => ({ ...pickFields(opinion), mistake, oldFixCommit, kind: mistakeKind(opinion) }));
 }
 
 /** Reads the hunt of a task from the journal, and returns the suspect to prove. */
@@ -63,9 +71,9 @@ export async function loadProofTarget(
     const succeeded = records.filter((record) => record.status === "succeeded");
     const saved = new Map(succeeded.map((record) => [record.stepId, record.result ?? null]));
     const { mistake, opinions } = huntResults(saved, huntTaskId);
-    const { name: picked, file, trigger } = pickSuspect(opinions, name);
+    const picked = pickSuspect(opinions, name);
 
-    return { name: picked, file, trigger, mistake, oldFixCommit };
+    return { ...pickFields(picked), mistake, oldFixCommit, kind: mistakeKind(picked) };
   } finally {
     journal.close();
   }

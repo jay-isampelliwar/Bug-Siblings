@@ -68,8 +68,21 @@ describe("memory measuring", () => {
         watchFunction: { file: "lib_x.py", name },
       });
 
-    expect(await watch("A.run")).toMatchObject({ outcome: "passed", functionCalled: true });
+    expect(await watch("A.run")).toMatchObject({ outcome: "passed", functionCalled: true, maxCallDepth: 1 });
     expect(await watch("A.other")).toMatchObject({ outcome: "passed", functionCalled: false });
+  });
+
+  it.skipIf(!existsSync(REAL_PYTHON))("counts how deep a function and its inner functions go", async () => {
+    const lib = ["def outer(n):", "    def inner(k):", "        return 0 if k == 0 else inner(k - 1)"];
+    lib.push("    return inner(n)");
+    writeFileSync(join(dir, "lib_x.py"), `${lib.join("\n")}\n`);
+    writeFileSync(join(dir, "test_x.py"), "from lib_x import outer\n\ndef test_x():\n    outer(300)\n");
+
+    const options = { python: REAL_PYTHON, cwd: dir, tests: ["test_x.py"], timeoutMs: 60_000 };
+    const result = await runPytest({ ...options, watchFunction: { file: "lib_x.py", name: "outer" } });
+
+    expect(result).toMatchObject({ outcome: "passed", functionCalled: true, stillRunning: false });
+    expect(result.maxCallDepth).toBeGreaterThan(300);
   });
 
   it.skipIf(!existsSync(REAL_PYTHON))("measures the real memory of a Python test", async () => {
