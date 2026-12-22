@@ -19,6 +19,9 @@ export interface PluginRequest {
 export interface PluginResults {
   readonly memoryGrowthBytes?: number;
   readonly functionCalled?: boolean;
+  readonly maxCallDepth?: number;
+  readonly stillRunning?: boolean;
+  readonly longestCallSeconds?: number;
 }
 
 /** Returns the text of a file, or an empty text when it was not written. */
@@ -53,6 +56,27 @@ export function pluginSetup(
   return { args, env: args.length > 0 ? { ...env, PYTHONPATH: PLUGIN_DIR } : env };
 }
 
+type WatchResults = Pick<PluginResults, "functionCalled" | "maxCallDepth" | "stillRunning" | "longestCallSeconds">;
+
+/** Reads what the watcher saw about the chosen function, or that it never ran. */
+function readWatch(path: string): WatchResults {
+  const nothing = { functionCalled: false, maxCallDepth: 0, stillRunning: false, longestCallSeconds: 0 };
+
+  try {
+    const seen = JSON.parse(readText(path)) as Readonly<Record<string, unknown>>;
+    const numberOf = (value: unknown): number => (typeof value === "number" ? value : 0);
+
+    return {
+      functionCalled: seen.called === true,
+      maxCallDepth: numberOf(seen.max_depth),
+      stillRunning: seen.still_running === true,
+      longestCallSeconds: numberOf(seen.longest_seconds),
+    };
+  } catch {
+    return nothing;
+  }
+}
+
 /** Reads what the asked plugins wrote in the folder. */
 export function pluginResults(
   request: PluginRequest,
@@ -60,7 +84,7 @@ export function pluginResults(
 ): PluginResults {
   const memory = readText(join(dir, "memory.txt"));
   const memoryResult = request.measureMemory && /^\d+$/.test(memory) ? { memoryGrowthBytes: Number(memory) } : {};
-  const calledResult = request.watchFunction ? { functionCalled: readText(join(dir, "called.txt")) === "called" } : {};
+  const calledResult = request.watchFunction ? readWatch(join(dir, "called.txt")) : {};
 
   return { ...memoryResult, ...calledResult };
 }
