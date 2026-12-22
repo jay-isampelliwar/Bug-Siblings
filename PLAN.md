@@ -48,12 +48,14 @@ Omega saves each finished step. After a crash or a failed try, finished steps ar
 - [x] Hunter finds `ASCII85Decode` by itself from the old fix
 - [x] AI writes the failing test for a suspect, and plain code checks it
 - [x] One night run connects all parts: Hunter, test writer, Fixer, judge
+- [x] `judge` refuses a fix that uses about as much memory as the old code
 
 ## Next
 
-1. [ ] The test should also catch a weak fix, such as a size check after decoding
+1. [ ] Try the night run on a different old fix
 2. [ ] Tests should use the public API, so that they also load on the latest release
-3. [ ] Lessons from mistakes
+3. [ ] The test should also use input without `z`, so that a fix that counts only `z` is refused
+4. [ ] Lessons from mistakes
 
 ## How the night run works
 
@@ -102,7 +104,11 @@ In the night run, the Fixer gets the file, the name and the test from the Hunter
 
 **A test can lie too.** One test replaced a library function with a fake one that raised its own error. It failed, but it showed nothing about the real code. Now plain code refuses such tests.
 
-**A weak test lets a weak fix pass.** In 3 of 3 night runs, the Hunter, the test writer and the Fixer worked by themselves, and `judge` accepted the fix. But 2 of the 3 fixes check the size after decoding, because the AI-written test only asks for `LimitReachedError`. This is the next thing to fix.
+**A weak test lets a weak fix pass.** In 3 of 3 night runs, the Hunter, the test writer and the Fixer worked by themselves, and `judge` accepted the fix. But 2 of the 3 fixes check the size after decoding, because the AI-written test only asks for `LimitReachedError`.
+
+**So plain code measures the memory, not the AI test.** The old code grew by about 1,800 to 2,400 MB, and so did the two weak fixes. Good fixes, and the latest release, grew by only 1 to 74 MB. Now `judge` refuses a fix that grows by more than half of the old code. In the next 2 night runs, the first fix was weak and was refused, and the second try checked the size before decoding.
+
+In 1 of those 3 runs, the Hunter put another suspect first. Its test could not load on the latest release, so the run held it and did not fix it.
 
 We changed the Hunter while looking at this one example. With the final version it found `ASCII85Decode` in 3 of 3 runs, at places 1, 8 and 5 of the list. It also ran on another kind of old fix, but those suspects are not tested.
 
@@ -113,7 +119,8 @@ It refuses the fix at the first check that fails:
 1. `fix_exists`: some source file was changed.
 2. `changed_files`: only files in `pypdf/` were changed, so old tests cannot be edited.
 3. `new_test`: the test that showed the bug now passes.
-4. `old_tests`: all quick old pypdf tests still pass. Slow tests and tests that need internet are not run.
+4. `memory`: when the old code grew by 50 MB or more in the new test, the fix may grow by at most half of that. A plugin, `src/tools/python/memory_peak.py`, measures the growth.
+5. `old_tests`: all quick old pypdf tests still pass. Slow tests and tests that need internet are not run.
 
 `npm run start:pypdf` uses a patch written by hand, `fixes/ascii85_limit.patch`, to try everything without AI. The AI must never see this file.
 
