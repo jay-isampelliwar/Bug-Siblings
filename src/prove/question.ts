@@ -9,7 +9,9 @@ An old commit fixed a mistake in one place, and added a test for it. Another fun
 Write a test that fails now because of this mistake, and passes after a correct fix like the old one.
 
 Rules:
-- Import the function from the library in the normal way, and call it.
+- Reach the function through the public API of the library when you can, such as the main reader or writer class.
+  Import from a module whose name starts with _ only when there is no other way.
+  Plain code checks that the function really runs.
 - Do not replace any library code with fake code, such as monkeypatch or mock. Only real behaviour counts.
 - Check the same thing that the test of the old commit checks.
 - When the mistake is about memory or time, also check that the work stops early, not only that an error comes.
