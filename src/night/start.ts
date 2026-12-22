@@ -19,7 +19,7 @@ import { nonNegativeInt, targetSettings, type MainEnv } from "../settings.ts";
 import type { Logger } from "../utils/log.ts";
 import { runNight, type NightParts, type NightResult } from "./run.ts";
 
-const DEFAULT_MAX_SUSPECTS = 1;
+const DEFAULT_MAX_SUSPECTS = 5;
 
 /** Runs the night on the target repository, and throws when no target is given. */
 export async function startNight(
