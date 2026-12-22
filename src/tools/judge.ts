@@ -4,6 +4,9 @@ import { changedFiles, checkoutClean } from "./git.ts";
 import { runPytest } from "./pytest.ts";
 import type { Sandbox } from "./sandbox.ts";
 
+const MEMORY_BUG_MIN_BYTES = 50_000_000;
+const MAX_MEMORY_SHARE = 0.5;
+
 export interface JudgeOptions {
   readonly repoDir: string;
   readonly base: string;
@@ -15,10 +18,11 @@ export interface JudgeOptions {
   readonly proofTimeoutMs: number;
   readonly oldTests: readonly string[];
   readonly oldTestsTimeoutMs: number;
+  readonly oldMemoryGrowthBytes?: number;
   readonly sandbox?: Sandbox;
 }
 
-export type JudgeCheck = "fix_exists" | "changed_files" | "new_test" | "old_tests";
+export type JudgeCheck = "fix_exists" | "changed_files" | "new_test" | "memory" | "old_tests";
 
 export interface Verdict {
   readonly accepted: boolean;
@@ -36,7 +40,30 @@ export function rejected(
   return { accepted: false, failedCheck, reason, output };
 }
 
-/** Accepts a fix only when it touches source files alone, passes the new test, and breaks no old test. */
+/** Returns why the fix still uses about as much memory as the old code, or null when it is fine. */
+export function memoryProblem(
+  oldGrowth: number | undefined,
+  fixGrowth: number | undefined,
+): string | null {
+  if (oldGrowth === undefined || oldGrowth < MEMORY_BUG_MIN_BYTES) {
+    return null;
+  }
+
+  if (fixGrowth === undefined) {
+    return "the memory of the new test could not be measured";
+  }
+
+  if (fixGrowth <= oldGrowth * MAX_MEMORY_SHARE) {
+    return null;
+  }
+
+  const [fixMb, oldMb] = [fixGrowth, oldGrowth].map((bytes) => Math.round(bytes / 1_000_000));
+  const growth = `memory grew by ${fixMb} MB with the fix and by ${oldMb} MB on the old code`;
+
+  return `the fix stops too late: ${growth}, so check the size before the big work`;
+}
+
+/** Accepts a fix that changes only source files, passes the new test with less memory, and breaks no old test. */
 export async function judgeFix(options: JudgeOptions): Promise<Verdict> {
   const { repoDir, python } = options;
 
@@ -59,10 +86,17 @@ export async function judgeFix(options: JudgeOptions): Promise<Verdict> {
     tests: [options.proof],
     timeoutMs: options.proofTimeoutMs,
     sandbox: options.sandbox,
+    measureMemory: true,
   });
 
   if (newTest.outcome !== "passed") {
     return rejected("new_test", `${newTest.outcome}: ${newTest.reason}`, newTest.output);
+  }
+
+  const memory = memoryProblem(options.oldMemoryGrowthBytes, newTest.memoryGrowthBytes);
+
+  if (memory !== null) {
+    return rejected("memory", memory, newTest.output);
   }
 
   const oldTests = await runPytest({
