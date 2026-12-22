@@ -76,7 +76,7 @@ function doubt(
   hasMistake: boolean,
   bytesPerInputByte: number,
 ): Record<string, unknown> {
-  const sizes = { fixed_bytes: 0, bytes_per_input_byte: bytesPerInputByte };
+  const sizes = { fixed_bytes: 0, bytes_per_input_byte: bytesPerInputByte, stops_on_worst_input: true };
 
   return { trigger: "t", ...sizes, has_mistake: hasMistake, confidence: "high" };
 }

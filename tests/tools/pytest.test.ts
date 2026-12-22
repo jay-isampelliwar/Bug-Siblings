@@ -52,6 +52,26 @@ describe("memory measuring", () => {
     expect((await runFake(script)).memoryGrowthBytes).toBeUndefined();
   });
 
+  it.skipIf(!existsSync(REAL_PYTHON))("tells if a chosen function really ran, also in another thread", async () => {
+    const lib = ["class A:", "    def run(self):", "        return 1", "", "    def other(self):", "        return 2"];
+    const test = ["import threading", "from lib_x import A", "", "def test_x():"];
+    test.push("    t = threading.Thread(target=A().run)");
+    writeFileSync(join(dir, "lib_x.py"), `${lib.join("\n")}\n`);
+    writeFileSync(join(dir, "test_x.py"), `${[...test, "    t.start()", "    t.join()"].join("\n")}\n`);
+
+    const watch = (name: string) =>
+      runPytest({
+        python: REAL_PYTHON,
+        cwd: dir,
+        tests: ["test_x.py"],
+        timeoutMs: 60_000,
+        watchFunction: { file: "lib_x.py", name },
+      });
+
+    expect(await watch("A.run")).toMatchObject({ outcome: "passed", functionCalled: true });
+    expect(await watch("A.other")).toMatchObject({ outcome: "passed", functionCalled: false });
+  });
+
   it.skipIf(!existsSync(REAL_PYTHON))("measures the real memory of a Python test", async () => {
     expect(await realGrowthMb("data = bytearray(200_000_000)")).toBeGreaterThan(150);
     expect(await realGrowthMb("assert True")).toBeLessThan(20);

@@ -36,26 +36,28 @@ export function saveTest(
   return path;
 }
 
-/** Accepts the test only when it uses the real suspect and fails on the old code; it also runs it on the latest release. */
+/** Accepts a test that really runs the suspect and fails on the old code; it also runs it on the latest release. */
 export async function checkTest(
   options: TestWriterOptions,
   path: string,
   code: string,
 ): Promise<TestCheck> {
-  const shortName = options.target.name.split(".")[0] ?? "";
-
-  if (!code.includes(shortName)) {
-    return refused(`the test does not use ${shortName}`);
-  }
-
   if (FAKE_CODE.test(code)) {
     return refused("the test replaces library code with fake code, so it does not show what the real code does");
   }
 
   checkoutClean(options.repoDir, options.baseRef);
 
+  const { file, name } = options.target;
   const run = (python: string, cwd: string): Promise<PytestResult> =>
-    runPytest({ python, cwd, tests: [path], timeoutMs: options.timeoutMs, sandbox: options.sandbox });
+    runPytest({
+      python,
+      cwd,
+      tests: [path],
+      timeoutMs: options.timeoutMs,
+      sandbox: options.sandbox,
+      watchFunction: { file, name },
+    });
 
   const old = await run(options.targetPython, options.repoDir);
 
@@ -65,6 +67,10 @@ export async function checkTest(
 
   if (old.outcome === "error") {
     return refused(`the test is broken: ${old.reason}`, old);
+  }
+
+  if (old.functionCalled !== true) {
+    return refused(`the test never runs ${name}, so it can not show its mistake`, old);
   }
 
   const latest = await run(options.latestPython, tmpdir());

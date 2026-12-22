@@ -75,19 +75,21 @@ export function parseDoubt(
 ): Opinion {
   const answer = JSON.parse(text) as Readonly<Record<string, unknown>>;
   const { trigger, fixed_bytes: fixedBytes, bytes_per_input_byte: perByte, has_mistake: hasMistake } = answer;
+  const stops = answer.stops_on_worst_input;
   const confidence = CONFIDENCES.find((name) => name === answer.confidence);
 
   if (
     typeof trigger !== "string" ||
     typeof fixedBytes !== "number" ||
     typeof perByte !== "number" ||
+    typeof stops !== "boolean" ||
     typeof hasMistake !== "boolean" ||
     confidence === undefined
   ) {
-    throw new Error("the answer has no trigger, sizes, has_mistake or confidence");
+    throw new Error("the answer has no trigger, sizes, stops_on_worst_input, has_mistake or confidence");
   }
 
   const growth = growthOfLargeInput(fixedBytes, perByte);
 
-  return { name: place.name, file: place.file, hasMistake, confidence, trigger, growth };
+  return { name: place.name, file: place.file, hasMistake, confidence, trigger, growth, stops };
 }

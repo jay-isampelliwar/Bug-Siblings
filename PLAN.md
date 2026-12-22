@@ -49,12 +49,15 @@ Omega saves each finished step. After a crash or a failed try, finished steps ar
 - [x] AI writes the failing test for a suspect, and plain code checks it
 - [x] One night run connects all parts: Hunter, test writer, Fixer, judge
 - [x] `judge` refuses a fix that uses about as much memory as the old code
+- [x] Night run tried on a second old fix, about endless loops
+- [x] The Hunter asks if the work ends, so endless loops count as suspects
+- [x] Plain code checks that the suspect really runs in the test, in place of looking for its name
 
 ## Next
 
-1. [ ] Try the night run on a different old fix
-2. [ ] Tests should use the public API, so that they also load on the latest release
-3. [ ] The test should also use input without `z`, so that a fix that counts only `z` is refused
+1. [ ] Tests should use the public API, so that they also load on the latest release
+2. [ ] The test should also use input without `z`, so that a fix that counts only `z` is refused
+3. [ ] For endless loops, the Hunter marks almost every place. Find a way to rank them better
 4. [ ] Lessons from mistakes
 
 ## How the night run works
@@ -70,7 +73,7 @@ Each part is its own saved task: `<run>/hunt`, `<run>/prove/<name>` and `<run>/f
 
 1. It takes the top suspect of a saved hunt, or the one in `BUG_SIBLINGS_SUSPECT`.
 2. AI sees the old fix with its test, the suspect code, and the input from the Hunter.
-3. Plain code refuses the test when it does not use the suspect, or replaces library code with fake code.
+3. Plain code refuses the test when the suspect never runs in it, or when it replaces library code with fake code. A small pytest plugin, `src/tools/python/suspect_called.py`, watches if the suspect function starts, also in another thread.
 4. The test must fail on the old code. A broken test, such as a wrong import, does not count.
 5. It also runs on the latest release. If it passes there, the bug was real and was fixed later.
 6. There are three tries, and each one sees why the one before was refused.
@@ -83,7 +86,7 @@ It gets only the old fix, and no hint about the answer.
 
 1. `choose_files`: AI says what the mistake was, and picks up to 6 files from a list of names.
 2. `list_places`: AI lists the functions that do the same kind of work. Plain code adds functions with the same name as the fixed one, because AI sometimes forgets them.
-3. `doubt_places`: each place without a visible protection gets a second look, which tries to break it.
+3. `doubt_places`: each place without a visible protection gets a second look, which tries to break it. It also says if the work ends on the worst input, so that an endless loop counts as a suspect.
 
 A suspect is only an opinion. Many suspects are wrong, and only a failing test can prove one.
 
@@ -109,6 +112,10 @@ In the night run, the Fixer gets the file, the name and the test from the Hunter
 **So plain code measures the memory, not the AI test.** The old code grew by about 1,800 to 2,400 MB, and so did the two weak fixes. Good fixes, and the latest release, grew by only 1 to 74 MB. Now `judge` refuses a fix that grows by more than half of the old code. In the next 2 night runs, the first fix was weak and was refused, and the second try checked the size before decoding.
 
 In 1 of those 3 runs, the Hunter put another suspect first. Its test could not load on the latest release, so the run held it and did not fix it.
+
+**Look at what runs, not at the text.** The test check first wanted the class name in the test. A method of a base class is often reached through another class, so it refused two fair tests, and the third test called a private class to pass. Now plain code watches if the suspect function really runs. The next test for the same suspect used the public writer class, and passed on the first try.
+
+**Memory questions do not fit every mistake.** On an old fix about endless loops, the Hunter cleared one place although its note said that the recursion never returns, because nothing grows. Now it also answers if the work ends. On that fix, both night runs held a suspect whose test also fails on the latest release. They are kept private.
 
 We changed the Hunter while looking at this one example. With the final version it found `ASCII85Decode` in 3 of 3 runs, at places 1, 8 and 5 of the list. It also ran on another kind of old fix, but those suspects are not tested.
 

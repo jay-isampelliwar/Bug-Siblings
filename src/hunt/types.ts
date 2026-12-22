@@ -34,4 +34,5 @@ export interface Opinion {
   readonly confidence: (typeof CONFIDENCES)[number];
   readonly trigger: string;
   readonly growth: number;
+  readonly stops?: boolean;
 }

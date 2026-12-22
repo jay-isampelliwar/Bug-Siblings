@@ -14,6 +14,7 @@ import { FILTERS } from "../helpers/hunt.ts";
 
 const FAKE_PYTHON = `#!/bin/sh
 for arg in "$@"; do case "$arg" in --junitxml=*) report="\${arg#--junitxml=}";; *.py) test="$arg";; esac; done
+grep -q "Other.decode()" "$test" && [ -n "\${SUSPECT_CALLED_FILE:-}" ] && echo called > "$SUSPECT_CALLED_FILE"
 grep -q BROKEN "$test" && { echo "<error message=\\"ImportError: no name\\">x</error>" > "$report"; exit 1; }
 grep -q SHOWS_BUG "$test" && [ "$WHERE" = old ] && { echo "<failure message=\\"DID NOT RAISE\\">x</failure>" > "$report"; exit 1; }
 exit 0
@@ -109,7 +110,7 @@ describe("createTestWriterSteps", () => {
     const log = await writeTests(BROKEN, NO_SUSPECT, FAKE);
 
     expect(log).toMatch(/step=check_test proved=false .*reason="the test is broken: ImportError: no name"/);
-    expect(log).toMatch(/step=check_test_2 proved=false .*reason="the test does not use Other"/);
+    expect(log).toMatch(/step=check_test_2 proved=false .*reason="the test never runs Other.decode, so/);
     expect(log).toMatch(/step=check_test_3 proved=false .*reason="the test replaces library code with fake code/);
     expect(log).not.toMatch(/proved=true/);
     expect(log).not.toMatch(/proof_saved/);

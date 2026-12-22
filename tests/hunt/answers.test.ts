@@ -47,11 +47,13 @@ describe("parseDoubt", () => {
   function withSizes(
     fixedBytes: number,
     bytesPerInputByte: number,
+    stops = true,
   ): Opinion {
     const answer = {
       trigger: "t",
       fixed_bytes: fixedBytes,
       bytes_per_input_byte: bytesPerInputByte,
+      stops_on_worst_input: stops,
       has_mistake: false,
       confidence: "high",
     };
@@ -72,7 +74,19 @@ describe("parseDoubt", () => {
     expect(withSizes(0, 0.5).growth).toBe(0.5);
   });
 
+  it("makes a suspect of a place that may never end, also when nothing grows", () => {
+    const loop = withSizes(0, 0, false);
+
+    expect(loop.stops).toBe(false);
+    expect(isSuspect(loop)).toBe(true);
+    expect(isSuspect(withSizes(0, 0))).toBe(false);
+  });
+
   it("refuses an answer without a clear yes or no", () => {
     expect(() => parseDoubt('{"trigger":"t","confidence":"high"}', asked)).toThrow(/no trigger, sizes/);
+
+    const noStops = { trigger: "t", fixed_bytes: 0, bytes_per_input_byte: 0, has_mistake: false, confidence: "high" };
+
+    expect(() => parseDoubt(JSON.stringify(noStops), asked)).toThrow(/stops_on_worst_input/);
   });
 });
