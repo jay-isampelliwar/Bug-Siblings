@@ -163,6 +163,7 @@ function createDoubtPlacesStep(options: HunterOptions): OmegaDurableTaskStepDefi
           name: opinion.name,
           file: opinion.file,
           growth: opinion.growth,
+          stops: opinion.stops ?? "unknown",
           model_says_mistake: opinion.hasMistake,
           confidence: opinion.confidence,
           trigger: opinion.trigger,

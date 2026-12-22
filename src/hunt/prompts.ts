@@ -38,6 +38,11 @@ Describe the size that comes out or stays in memory for the worst input with two
 - bytes_per_input_byte: how many bytes each further input byte gives, for the worst input.
 Give the numbers that follow from the rules, also when you think that it is harmless. Use 0 for both when size has no meaning here.
 
+Also say if the work ends:
+- stops_on_worst_input: true when the function always ends with the worst input, by returning or by raising an error.
+  Answer false when it can run forever, or call itself again and again until Python stops it with RecursionError,
+  for example when the input points back to itself.
+
 Set has_mistake to true only when you found such an input, and describe the input in trigger with numbers.
 Set it to false when every input is harmless, and say in trigger which worst input you tried.
 confidence is high only when you are sure about each rule that you used.`;
@@ -72,9 +77,10 @@ export const DOUBT_SCHEMA = {
     trigger: { type: "string" },
     fixed_bytes: { type: "number" },
     bytes_per_input_byte: { type: "number" },
+    stops_on_worst_input: { type: "boolean" },
     has_mistake: { type: "boolean" },
     confidence: { type: "string", enum: CONFIDENCES },
   },
-  required: ["trigger", "fixed_bytes", "bytes_per_input_byte", "has_mistake", "confidence"],
+  required: ["trigger", "fixed_bytes", "bytes_per_input_byte", "stops_on_worst_input", "has_mistake", "confidence"],
   additionalProperties: false,
 };

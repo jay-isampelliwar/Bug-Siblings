@@ -4,12 +4,17 @@ import { CONFIDENCES, type Opinion } from "./types.ts";
 
 const HARMLESS_GROWTH = 1.1;
 
-/** Tells if a place needs a test: the model says so, or its own number shows that the input can grow. */
-export function isSuspect(opinion: Opinion): boolean {
-  return opinion.hasMistake || opinion.growth > HARMLESS_GROWTH;
+/** Tells if a place may never end; older saved opinions have no answer, and count as ending. */
+function neverEnds(opinion: Opinion): boolean {
+  return opinion.stops === false;
 }
 
-/** Puts sure mistakes first, then the places where the input grows most, and cleared places at the end. */
+/** Tells if a place needs a test: the model says so, or its facts show that the input grows or the work never ends. */
+export function isSuspect(opinion: Opinion): boolean {
+  return opinion.hasMistake || opinion.growth > HARMLESS_GROWTH || neverEnds(opinion);
+}
+
+/** Puts sure mistakes first, then places that never end, then the most growth, and cleared places last. */
 export function rankOpinions(opinions: readonly Opinion[]): Opinion[] {
   const group = (opinion: Opinion): number => {
     if (opinion.hasMistake) {
@@ -19,5 +24,7 @@ export function rankOpinions(opinions: readonly Opinion[]): Opinion[] {
     return isSuspect(opinion) ? CONFIDENCES.length : CONFIDENCES.length + 1;
   };
 
-  return opinions.toSorted((a, b) => group(a) - group(b) || b.growth - a.growth);
+  return opinions.toSorted(
+    (a, b) => group(a) - group(b) || Number(neverEnds(b)) - Number(neverEnds(a)) || b.growth - a.growth,
+  );
 }
