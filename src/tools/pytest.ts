@@ -3,12 +3,14 @@
 import { spawn } from "node:child_process";
 import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
 import { sandboxed, type Sandbox } from "./sandbox.ts";
 
 const PASSED_EXIT_CODE = 0;
 const FAILED_EXIT_CODE = 1;
 const MAX_REASON_LENGTH = 500;
+const PLUGIN_DIR = join(dirname(fileURLToPath(import.meta.url)), "python");
 const BROKEN_TEST_ERRORS = ["ImportError", "ModuleNotFoundError", "NameError", "AttributeError", "SyntaxError"];
 
 export type PytestOutcome = "passed" | "failed" | "timeout" | "error";
@@ -19,6 +21,7 @@ export interface PytestOptions {
   readonly tests: readonly string[];
   readonly timeoutMs: number;
   readonly sandbox?: Sandbox;
+  readonly measureMemory?: boolean;
 }
 
 export interface PytestResult {
@@ -26,6 +29,7 @@ export interface PytestResult {
   readonly reason: string;
   readonly output: string;
   readonly durationMs: number;
+  readonly memoryGrowthBytes?: number;
 }
 
 interface ProcessEnd {
@@ -89,12 +93,13 @@ function runProcess(
   args: readonly string[],
   cwd: string,
   timeoutMs: number,
+  extraEnv: Readonly<Record<string, string>>,
 ): Promise<ProcessEnd> {
   return new Promise((resolve, reject) => {
     const child = spawn(command, args, {
       cwd,
       detached: true,
-      env: { PATH: process.env.PATH, HOME: process.env.HOME, PYTHONDONTWRITEBYTECODE: "1" },
+      env: { PATH: process.env.PATH, HOME: process.env.HOME, PYTHONDONTWRITEBYTECODE: "1", ...extraEnv },
       stdio: ["ignore", "pipe", "pipe"],
     });
 
@@ -137,23 +142,37 @@ function readReport(path: string): string {
   }
 }
 
+/** Returns the memory growth that the plugin wrote, or nothing when it wrote no number. */
+function readMemoryGrowth(path: string): Pick<PytestResult, "memoryGrowthBytes"> {
+  const text = readReport(path).trim();
+
+  return /^\d+$/.test(text) ? { memoryGrowthBytes: Number(text) } : {};
+}
+
 /** Runs the tests and returns passed, failed, timeout, or error when the test itself is broken. */
 export async function runPytest(options: PytestOptions): Promise<PytestResult> {
   const reportDir = mkdtempSync(join(tmpdir(), "bs-pytest-"));
   const reportPath = join(reportDir, "report.xml");
-  const pytest = [options.python, "-m", "pytest", "-q", "-p", "no:cacheprovider", `--junitxml=${reportPath}`, ...options.tests];
+  const peakPath = join(reportDir, "memory.txt");
+  const plugin = options.measureMemory ? ["-p", "memory_peak"] : [];
+  const memoryEnv = { PYTHONPATH: PLUGIN_DIR, MEMORY_PEAK_FILE: peakPath };
+  const extraEnv: Record<string, string> = options.measureMemory ? memoryEnv : {};
+  const report = `--junitxml=${reportPath}`;
+  const pytest = [options.python, "-m", "pytest", "-q", "-p", "no:cacheprovider", ...plugin, report, ...options.tests];
   const [command = "", ...args] = options.sandbox ? sandboxed(pytest, options.cwd, options.sandbox) : pytest;
   const startedAt = Date.now();
 
   try {
-    const end = await runProcess(command, args, options.cwd, options.timeoutMs);
+    const end = await runProcess(command, args, options.cwd, options.timeoutMs, extraEnv);
     const durationMs = Date.now() - startedAt;
 
     if (end.timedOut) {
       return { outcome: "timeout", reason: `no result in ${options.timeoutMs} ms`, output: end.output, durationMs };
     }
 
-    return { ...readOutcome(end.exitCode, readReport(reportPath), end.output), output: end.output, durationMs };
+    const outcome = readOutcome(end.exitCode, readReport(reportPath), end.output);
+
+    return { ...outcome, output: end.output, durationMs, ...readMemoryGrowth(peakPath) };
   } finally {
     rmSync(reportDir, { recursive: true, force: true });
   }

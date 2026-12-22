@@ -1,5 +1,5 @@
-import { chmodSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { chmodSync, existsSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { homedir, tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { isBrokenTest, readOutcome, reportMessages, runPytest, type PytestResult } from "../../src/tools/pytest.ts";
@@ -20,14 +20,43 @@ afterEach(() => {
 function runFake(
   script: string,
   timeoutMs = 5000,
+  measureMemory = false,
 ): Promise<PytestResult> {
   const python = join(dir, "python");
   const findReport = 'for arg in "$@"; do case "$arg" in --junitxml=*) report="${arg#--junitxml=}";; esac; done';
   writeFileSync(python, `#!/bin/sh\n${findReport}\n${script}\n`);
   chmodSync(python, 0o755);
 
-  return runPytest({ python, cwd: dir, tests: ["test_x.py"], timeoutMs });
+  return runPytest({ python, cwd: dir, tests: ["test_x.py"], timeoutMs, measureMemory });
 }
+
+const REAL_PYTHON = join(homedir(), "pypdf-venv/bin/python");
+
+/** Runs one real Python test with the memory plugin, and returns the growth in MB. */
+async function realGrowthMb(body: string): Promise<number | undefined> {
+  writeFileSync(join(dir, "test_x.py"), `def test_x():\n    ${body}\n`);
+
+  const options = { python: REAL_PYTHON, cwd: dir, tests: ["test_x.py"], timeoutMs: 60_000, measureMemory: true };
+  const result = await runPytest(options);
+
+  expect(result.outcome).toBe("passed");
+
+  return result.memoryGrowthBytes === undefined ? undefined : result.memoryGrowthBytes / 1_000_000;
+}
+
+describe("memory measuring", () => {
+  it("reads the growth that the plugin writes, only when asked", async () => {
+    const script = 'case "$*" in *"-p memory_peak"*) echo 1234 > "$MEMORY_PEAK_FILE";; esac; exit 0';
+
+    expect((await runFake(script, 5000, true)).memoryGrowthBytes).toBe(1234);
+    expect((await runFake(script)).memoryGrowthBytes).toBeUndefined();
+  });
+
+  it.skipIf(!existsSync(REAL_PYTHON))("measures the real memory of a Python test", async () => {
+    expect(await realGrowthMb("data = bytearray(200_000_000)")).toBeGreaterThan(150);
+    expect(await realGrowthMb("assert True")).toBeLessThan(20);
+  });
+});
 
 describe("runPytest", () => {
   it("returns passed", async () => {
