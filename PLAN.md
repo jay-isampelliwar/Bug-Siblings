@@ -52,22 +52,23 @@ Omega saves each finished step. After a crash or a failed try, finished steps ar
 - [x] Night run tried on a second old fix, about endless loops
 - [x] The Hunter asks if the work ends, so endless loops count as suspects
 - [x] Plain code checks that the suspect really runs in the test, in place of looking for its name
+- [x] The night run proves the top 5 suspects, because a proof costs only about $0.002
+- [x] A failing test counts only when plain code sees the kind of mistake: a loop that does not end, or memory that grows
 
 ## Next
 
 1. [ ] Tests should use the public API, so that they also load on the latest release
 2. [ ] The test should also use input without `z`, so that a fix that counts only `z` is refused
-3. [ ] For endless loops, the Hunter marks almost every place. Find a way to rank them better
-4. [ ] Lessons from mistakes
+3. [ ] Lessons from mistakes
 
 ## How the night run works
 
 1. `hunt`: the Hunter finds the suspects of the old fix.
-2. `prove`: the test writer proves the top suspect with a failing test.
+2. `prove`: the test writer proves each of the top suspects with a failing test.
 3. The fix starts only when that test passes on the latest release. Otherwise the bug may still be open, so it is held for a private report.
 4. `fix`: the Fixer writes the patch, and `judge` gives the verdict.
 
-Each part is its own saved task: `<run>/hunt`, `<run>/prove/<name>` and `<run>/fix/<name>`. After a crash, finished parts are not run again. `BUG_SIBLINGS_MAX_SUSPECTS` sets how many suspects are proved, 1 by default.
+Each part is its own saved task: `<run>/hunt`, `<run>/prove/<name>` and `<run>/fix/<name>`. After a crash, finished parts are not run again. `BUG_SIBLINGS_MAX_SUSPECTS` sets how many suspects are proved, 5 by default.
 
 ## How the test writer works
 
@@ -117,6 +118,8 @@ In 1 of those 3 runs, the Hunter put another suspect first. Its test could not l
 
 **Memory questions do not fit every mistake.** On an old fix about endless loops, the Hunter cleared one place although its note said that the recursion never returns, because nothing grows. Now it also answers if the work ends. On that fix, both night runs held a suspect whose test also fails on the latest release. They are kept private.
 
+**Measure before you rank.** On the loop fix, 12 places were suspects. The test writer proved 11 of them on the old code, 3 were already fixed in the latest release, and their fixes were accepted. So the long list was right, and proving more suspects helps more than a better order. One "proof" failed with another error, not a loop. Now plain code refuses such a proof.
+
 We changed the Hunter while looking at this one example. With the final version it found `ASCII85Decode` in 3 of 3 runs, at places 1, 8 and 5 of the list. It also ran on another kind of old fix, but those suspects are not tested.
 
 ## How `judge` decides
@@ -141,10 +144,13 @@ The test in `proofs/` fails on this old code and passes on pypdf 7.4.2.
 
 ## What counts as proof
 
-- **No size limit:** a crafted input gives more than 75 MB, and `LimitReachedError` is not raised.
-- **Endless loop:** the test does not finish in the time limit, or raises `RecursionError`.
+The Hunter's facts give the kind of mistake, and plain code checks it on the old code:
 
-A wrong import or a missing function is an `error`, not proof.
+- **Too much output:** the memory grows by 50 MB or more.
+- **Endless loop:** the suspect, with its inner functions, calls itself more than 100 times, or one call runs for 2 seconds or more, or it still runs when the test ends.
+- **Other:** the test fails while the suspect runs.
+
+The plugin `src/tools/python/suspect_called.py` sees these facts. A wrong import or a missing function is an `error`, not proof. The test writer is told the rule of its kind.
 
 ## Safety
 
@@ -155,7 +161,7 @@ This repo is public. Do not write names of untested suspects here. If a bug stil
 - Only the Fixer and the Hunter need AI.
 - Use only Haiku 5.5. One try costs about $0.002, and one hunt about $0.02 to $0.04.
 - One test-writer try costs about $0.001 to $0.002.
-- One night run costs about $0.03.
+- One night run costs about $0.03 to $0.05, with 5 suspects.
 - All AI calls together stop at $1.00. Change it with `BUG_SIBLINGS_BUDGET_USD`.
 - The costs are kept in `.omega/spend.jsonl`. A call cut by a crash is counted with its highest cost.
 - Set a spending limit on the API key.
