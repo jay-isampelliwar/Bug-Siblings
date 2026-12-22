@@ -98,6 +98,7 @@ export function createJudgeStep(
     handler: async ({ priorResults }) => {
       const problem = String(resultOf(priorResults, tryStepId("fix", tryNumber)).problem ?? "");
       const commit = String(resultOf(priorResults, tryStepId("open_pr", tryNumber)).commit ?? "");
+      const oldMemory = resultOf(priorResults, "prove").memoryGrowthBytes;
       options.log.info("step_run", { step: stepId, commit: commit || "none" });
 
       const verdict =
@@ -113,6 +114,7 @@ export function createJudgeStep(
               proofTimeoutMs: options.timeoutMs,
               oldTests: options.oldTests,
               oldTestsTimeoutMs: options.oldTestsTimeoutMs,
+              oldMemoryGrowthBytes: typeof oldMemory === "number" ? oldMemory : undefined,
               sandbox: options.sandbox,
             })
           : rejected("fix_exists", problem || "no patch was made");

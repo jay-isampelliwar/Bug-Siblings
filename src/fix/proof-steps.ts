@@ -31,12 +31,16 @@ export function createProveStep(options: StepOptions): OmegaDurableTaskStepDefin
         tests: [options.proof],
         timeoutMs: options.timeoutMs,
         sandbox: options.sandbox,
+        measureMemory: true,
       });
 
       const proved = showsBug(result);
-      options.log.info("step_done", { step: "prove", proved, outcome: result.outcome, reason: result.reason });
+      const memoryGrowthBytes = result.memoryGrowthBytes ?? null;
+      const memoryMb = Math.round((memoryGrowthBytes ?? 0) / 1_000_000);
+      const { outcome, reason } = result;
+      options.log.info("step_done", { step: "prove", proved, outcome, memory_mb: memoryMb, reason });
 
-      return { result: { proved, outcome: result.outcome, reason: result.reason } };
+      return { result: { proved, outcome, reason, memoryGrowthBytes } };
     },
   };
 }

@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { commitAll, startCleanBranch } from "../../src/tools/git.ts";
-import { judgeFix, type Verdict } from "../../src/tools/judge.ts";
+import { judgeFix, memoryProblem, type Verdict } from "../../src/tools/judge.ts";
 
 const FAKE_PYTHON = `#!/bin/sh
 for arg in "$@"; do
@@ -14,6 +14,7 @@ for arg in "$@"; do
     tests) word=works;;
   esac
 done
+[ -n "\${MEMORY_PEAK_FILE:-}" ] && cat pypdf/growth > "$MEMORY_PEAK_FILE" 2>/dev/null
 grep -q "$word" pypdf/filters.py && exit 0
 echo "<failure message=\\"no $word\\">x</failure>" > "$report"
 exit 1
@@ -46,7 +47,10 @@ function writeFiles(files: Readonly<Record<string, string>>): void {
 }
 
 /** Commits the files as a fix, goes back to the old code, and asks for the verdict. */
-function judge(files: Readonly<Record<string, string>>): Promise<Verdict> {
+function judge(
+  files: Readonly<Record<string, string>>,
+  oldMemoryGrowthBytes?: number,
+): Promise<Verdict> {
   startCleanBranch(repo, "fix/x", base);
   writeFiles({ ...files, "tests/test_new.py": "proof\n" });
   const commit = commitAll(repo, "Fix");
@@ -63,6 +67,7 @@ function judge(files: Readonly<Record<string, string>>): Promise<Verdict> {
     proofTimeoutMs: 5000,
     oldTests: ["tests"],
     oldTestsTimeoutMs: 5000,
+    oldMemoryGrowthBytes,
   });
 }
 
@@ -94,7 +99,32 @@ describe("judgeFix", () => {
     expect(verdict.reason).toContain("pypdf_extra.py, tests/test_old.py");
   });
 
+  it("refuses a fix that still uses about as much memory as the old code", async () => {
+    const weak = await judge({ "pypdf/filters.py": "works limit\n", "pypdf/growth": "1800000000" }, 2_000_000_000);
+    const good = await judge({ "pypdf/filters.py": "works limit\n", "pypdf/growth": "30000000" }, 2_000_000_000);
+
+    expect(weak).toMatchObject({ accepted: false, failedCheck: "memory" });
+    expect(weak.reason).toContain("memory grew by 1800 MB with the fix and by 2000 MB on the old code");
+    expect(good.accepted).toBe(true);
+  });
+
   it("refuses when only the new test was added", async () => {
     expect(await judge({})).toMatchObject({ accepted: false, failedCheck: "fix_exists" });
+  });
+});
+
+describe("memoryProblem", () => {
+  it("checks memory only when the old code grew by 50 MB or more", () => {
+    expect(memoryProblem(undefined, 9_000_000_000)).toBeNull();
+    expect(memoryProblem(40_000_000, 39_000_000)).toBeNull();
+  });
+
+  it("allows at most half of the old growth", () => {
+    expect(memoryProblem(2_000_000_000, 1_000_000_000)).toBeNull();
+    expect(memoryProblem(2_000_000_000, 1_000_000_001)).toMatch(/stops too late/);
+  });
+
+  it("refuses when the memory of the fix could not be measured", () => {
+    expect(memoryProblem(2_000_000_000, undefined)).toMatch(/could not be measured/);
   });
 });
