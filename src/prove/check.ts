@@ -5,6 +5,7 @@ import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { checkoutClean } from "../tools/git.ts";
 import { runPytest, type PytestResult } from "../tools/pytest.ts";
+import { proofProblem } from "./kinds.ts";
 import type { TestCheck, TestWriterOptions } from "./types.ts";
 
 const FAKE_CODE = /\bmonkeypatch\b|\bmock\b|\bMagicMock\b|\bsetattr\(/;
@@ -57,6 +58,7 @@ export async function checkTest(
       timeoutMs: options.timeoutMs,
       sandbox: options.sandbox,
       watchFunction: { file, name },
+      measureMemory: true,
     });
 
   const old = await run(options.targetPython, options.repoDir);
@@ -71,6 +73,12 @@ export async function checkTest(
 
   if (old.functionCalled !== true) {
     return refused(`the test never runs ${name}, so it can not show its mistake`, old);
+  }
+
+  const problem = proofProblem(options.target.kind, name, old);
+
+  if (problem !== null) {
+    return refused(problem, old);
   }
 
   const latest = await run(options.latestPython, tmpdir());

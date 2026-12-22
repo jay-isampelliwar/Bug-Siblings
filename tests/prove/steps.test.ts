@@ -14,7 +14,7 @@ import { FILTERS } from "../helpers/hunt.ts";
 
 const FAKE_PYTHON = `#!/bin/sh
 for arg in "$@"; do case "$arg" in --junitxml=*) report="\${arg#--junitxml=}";; *.py) test="$arg";; esac; done
-grep -q "Other.decode()" "$test" && [ -n "\${SUSPECT_CALLED_FILE:-}" ] && echo called > "$SUSPECT_CALLED_FILE"
+grep -q "Other.decode()" "$test" && [ -n "\${SUSPECT_CALLED_FILE:-}" ] && echo '{"called": true}' > "$SUSPECT_CALLED_FILE"
 grep -q BROKEN "$test" && { echo "<error message=\\"ImportError: no name\\">x</error>" > "$report"; exit 1; }
 grep -q SHOWS_BUG "$test" && [ "$WHERE" = old ] && { echo "<failure message=\\"DID NOT RAISE\\">x</failure>" > "$report"; exit 1; }
 exit 0
@@ -73,6 +73,7 @@ async function writeTests(...tests: readonly string[]): Promise<string> {
       trigger: "a long input",
       mistake: "no limit",
       oldFixCommit: "night",
+      kind: "other",
     },
     repoDir: repo,
     baseRef: "night",

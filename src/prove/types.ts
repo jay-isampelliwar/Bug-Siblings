@@ -3,6 +3,7 @@
 import type { Model, ModelClient } from "../tools/model.ts";
 import type { Sandbox } from "../tools/sandbox.ts";
 import type { Logger } from "../utils/log.ts";
+import type { MistakeKind } from "./kinds.ts";
 
 export interface ProofTarget {
   readonly name: string;
@@ -10,6 +11,7 @@ export interface ProofTarget {
   readonly trigger: string;
   readonly mistake: string;
   readonly oldFixCommit: string;
+  readonly kind: MistakeKind;
 }
 
 export interface TestWriterOptions {
